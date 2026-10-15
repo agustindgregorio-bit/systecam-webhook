@@ -325,7 +325,7 @@ var STATES = {
   CORP_MONITOREO_PROPOSAL: {
     msg: 'Genial! Te envio ahora mismo la *propuesta completa del servicio de Monitoreo de Estado* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a sabado de 09:00 a 13:00*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     sendPDF: true,
-    pdfUrl: "https://media.base44.com/files/public/6a62196e2adcb0256123773e/da696fa76_Monitoreodeestado.pdf",
+    pdfUrl: "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/b91786ec5_e2749948f_SYSTECAM_Monitoreo_de_Estado_Presentacion.pdf",
     pdfName: "Systecam-Monitoreo-de-Estado.pdf",
     pdfCaption: "Propuesta - Monitoreo de Estado SYSTECAM",
     next: { a: "START", b: "END_FINALIZAR" }

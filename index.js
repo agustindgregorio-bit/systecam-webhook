@@ -383,7 +383,7 @@ var STATES = {
   SPORT_PROPOSAL: {
     msg: 'Genial! Te envio ahora mismo la *propuesta completa de Systecam Sport* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a sabado de 09:00 a 13:00*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     sendPDF: true,
-    pdfUrl: "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/85232d902_61f6a1511_SystecamSport-Propuestacomercial.pdf",
+    pdfUrl: "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/f52ed92fd_75821fdc8_SYSTECAM_Sport_Propuesta_Comercial_2026.pdf",
     pdfName: "Systecam-Sport-Propuesta-Comercial.pdf",
     pdfCaption: "Propuesta Comercial - SYSTECAM Sport",
     next: { a: "START", b: "END_NO_THANKS" }

@@ -483,6 +483,27 @@ var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a 
 
 var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
 
+var TERMINOS_COMBO = ["combo", "combos", "promo", "promos", "promocion", "promociones", "oferta", "ofertas", "pack", "packs"];
+
+function esConsultaComboGenerica(t) {
+  var n = normTxt(t);
+  for (var i = 0; i < TERMINOS_COMBO.length; i++) {
+    if (n.indexOf(TERMINOS_COMBO[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function respuestaCombos(promos) {
+  if (!promos.length) {
+    return 'Ahora mismo no tengo combos publicados 😅 Pero si queres te paso precio de Smart Watches, Auriculares o Camaras WiFi: decime cual te interesa.';
+  }
+  var lineas = promos.slice(0, 6).map(function (pr) {
+    var pp = money(pr.precio_promo);
+    return "• *" + pr.titulo + "*" + (pp ? " - " + pp : "");
+  }).join("\n");
+  return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nQueres alguno en especial? Decime marca y modelo de al menos un producto del combo (por ej. *EVO400* o *CS-H1c*) y te paso el detalle completo.';
+}
+
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
 
 function esConsultaFactura(t) {
@@ -648,6 +669,11 @@ async function handleConversational(from, userText, data) {
   var toksArr = toks(userText);
 
   if (!toksArr.length) {
+    if (esConsultaComboGenerica(userText)) {
+      data.noMatch = 0;
+      userStates.set(from, { state: "CONV", data: data });
+      return { msg: respuestaCombos(promos) };
+    }
     return { msg: "Contame que producto o promo te intereso y te paso precio y stock 😊 Por ejemplo: *EVO400*, *S600* o *combo EVO400 + S600*." };
   }
 
@@ -701,6 +727,13 @@ async function handleConversational(from, userText, data) {
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // pidieron "combos" o "promos" sin especificar cual: se listan los publicados
+  if (esConsultaComboGenerica(userText)) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: respuestaCombos(promos) };
   }
 
   // consultas de envio: se responden con las opciones de despacho

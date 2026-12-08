@@ -538,19 +538,30 @@ function combosConProducto(promos, productoId) {
   });
 }
 
-function lineasPromos(promos) {
-  return promos.map(function (pr) {
+var opcionesPorNumero = new Map();
+
+function recordarOpciones(from, items) {
+  if (!from) return;
+  opcionesPorNumero.set(String(from), items || []);
+}
+
+function lineasPromos(promos, from) {
+  if (from) {
+    recordarOpciones(from, promos.map(function (pr) { return { tipo: "combo", id: pr.id, titulo: pr.titulo }; }));
+  }
+  return promos.map(function (pr, i) {
     var pp = money(pr.precio_promo);
-    return "• *" + pr.titulo + "*" + (pp ? " - " + pp : "");
+    return (i + 1) + ") *" + pr.titulo + "*" + (pp ? " - " + pp : "");
   }).join("\n");
 }
 
-function respuestaCombos(promos) {
+function respuestaCombos(promos, from) {
   if (!promos.length) {
     return 'Ahora mismo no tengo combos publicados 😅 Pero si queres te paso precio de Smart Watches, Auriculares o Camaras WiFi: decime cual te interesa.';
   }
-  var lineas = lineasPromos(promos.slice(0, 6));
-  return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nQueres alguno en especial? Decime marca y modelo de al menos un producto del combo (por ej. *EVO400* o *CS-H1c*) y te paso el detalle completo.\n\n🛒 Tambien podes verlos en la tienda: ' + TIENDA_COMBOS;
+  var lista = promos.slice(0, 6);
+  var lineas = lineasPromos(lista, from);
+  return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nDecime el *numero* del que te interesa y te paso el detalle completo (o marca y modelo de un producto del combo).\n\n🛒 Tambien podes verlos en la tienda: ' + TIENDA_COMBOS;
 }
 
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
@@ -728,11 +739,50 @@ async function handleConversational(from, userText, data) {
   var rawNorm = normTxt(userText);
   var toksArr = toks(userText);
 
+  // el cliente eligio una opcion por numero de la lista anterior
+  var selNum = normTxt(userText).replace(/^(opcion|opcion n|numero|num|el|la|los|las)\s+/g, "").replace(/[^0-9]/g, "");
+  if (/^[0-9]{1,2}$/.test(selNum)) {
+    var opciones = opcionesPorNumero.get(String(from)) || [];
+    var idx = parseInt(selNum, 10) - 1;
+    if (idx >= 0 && idx < opciones.length) {
+      var op = opciones[idx];
+      data.noMatch = 0;
+      if (op.tipo === "combo") {
+        var promoElegida = null;
+        for (var pi = 0; pi < promos.length; pi++) {
+          if (String(promos[pi].id) === String(op.id)) promoElegida = promos[pi];
+        }
+        if (promoElegida) {
+          data.ultimoProducto = promoElegida.titulo + " (combo)";
+          data.ultimoPrecio = money(promoElegida.precio_promo) || "";
+          userStates.set(from, { state: "CONV", data: data });
+          return { msg: promoReply(promoElegida, productos) };
+        }
+      } else if (op.tipo === "producto") {
+        var prodElegido = null;
+        for (var qi = 0; qi < productos.length; qi++) {
+          if (String(productos[qi].id) === String(op.id)) prodElegido = productos[qi];
+        }
+        if (prodElegido) {
+          data.ultimoProducto = prodElegido.descripcion;
+          data.ultimoPrecio = money(prodElegido.precio) || "";
+          var msgElegido = productReply(prodElegido);
+          var combosElegido = combosConProducto(promos, prodElegido.id);
+          if (combosElegido.length) {
+            msgElegido += "\n\n🎁 Tambien lo tenemos en estos combos:\n" + lineasPromos(combosElegido.slice(0, 3), from) + "\n\nDecime el *numero* del que quieras el detalle.";
+          }
+          userStates.set(from, { state: "CONV", data: data });
+          return { msg: msgElegido };
+        }
+      }
+    }
+  }
+
   if (!toksArr.length) {
     if (esConsultaComboGenerica(userText)) {
       data.noMatch = 0;
       userStates.set(from, { state: "CONV", data: data });
-      return { msg: respuestaCombos(promos) };
+      return { msg: respuestaCombos(promos, from) };
     }
     return { msg: "Contame que producto o promo te intereso y te paso precio y stock 😊 Por ejemplo: *EVO400*, *S600* o *combo EVO400 + S600*." };
   }
@@ -760,7 +810,7 @@ async function handleConversational(from, userText, data) {
       data.ultimoProducto = todosCombos.map(function (pr) { return pr.titulo; }).join(" / ") + " (combos)";
       data.ultimoPrecio = money(bestPromo.precio_promo) || "";
       userStates.set(from, { state: "CONV", data: data });
-      return { msg: 'Tenemos estos combos con lo que me pediste 🎁\n\n' + lineasPromos(todosCombos) + '\n\nDecime cual te interesa y te paso el detalle completo.' };
+      return { msg: 'Tenemos estos combos con lo que me pediste 🎁\n\n' + lineasPromos(todosCombos, from) + '\n\nDecime el *numero* del que te interesa y te paso el detalle completo.' };
     }
     var promoPrecio = money(bestPromo.precio_promo);
     data.ultimoProducto = bestPromo.titulo + " (combo)";
@@ -774,12 +824,13 @@ async function handleConversational(from, userText, data) {
     userStates.set(from, { state: "CONV", data: data });
     if (scored.length > 1 && scored[1].s >= scored[0].s * 0.8) {
       var top = scored.slice(0, 3);
-      var list = top.map(function (x) {
+      recordarOpciones(from, top.map(function (x) { return { tipo: "producto", id: x.p.id, titulo: x.p.descripcion }; }));
+      var list = top.map(function (x, i) {
         var pr = money(x.p.precio);
         var marca = x.p.disponible ? "" : (tieneReposicion(x.p) ? " (reposición inmediata)" : " (sin stock)");
-        return "• *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + marca;
+        return (i + 1) + ") *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + marca;
       }).join("\n");
-      return { msg: "Encontre varias opciones parecidas 😊 Decime cual te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
+      return { msg: "Encontre varias opciones parecidas 😊 Decime el *numero* de la que te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
     }
     var precioTxt = money(scored[0].p.precio);
     data.ultimoProducto = scored[0].p.descripcion;
@@ -787,7 +838,7 @@ async function handleConversational(from, userText, data) {
     var msgProducto = productReply(scored[0].p);
     var combosDelProducto = combosConProducto(promos, scored[0].p.id);
     if (combosDelProducto.length) {
-      msgProducto += "\n\n🎁 Tambien lo tenemos en estos combos:\n" + lineasPromos(combosDelProducto.slice(0, 3)) + "\n\nQueres que te pase el detalle de alguno?";
+      msgProducto += "\n\n🎁 Tambien lo tenemos en estos combos:\n" + lineasPromos(combosDelProducto.slice(0, 3), from) + "\n\nDecime el *numero* del que quieras el detalle.";
     }
     userStates.set(from, { state: "CONV", data: data });
     return { msg: msgProducto };
@@ -797,7 +848,7 @@ async function handleConversational(from, userText, data) {
   if (esConsultaComboGenerica(userText)) {
     data.noMatch = 0;
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: respuestaCombos(promos) };
+    return { msg: respuestaCombos(promos, from) };
   }
 
   // consultas por la tienda online
@@ -1547,7 +1598,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "seg-adm-4";
+var BUILD_TAG = "opciones-num-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1668,6 +1719,7 @@ app.post("/webhook", async function(req, res) {
 
     var result = await processMessage(from, userText);
     if (result && result.msg) {
+      console.log("RESP a " + from + ": " + String(result.msg).slice(0, 600));
       await sendWhatsApp(from, result.msg);
     }
     if (result && result.sendPDF) {

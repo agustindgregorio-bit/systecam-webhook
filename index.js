@@ -464,6 +464,18 @@ function scorePromo(pr, toksArr, rawNorm) {
   return s;
 }
 
+// ============ ENVIOS ============
+var SHIPPING_MSG = '📦 El envío corre por cuenta del cliente y podés elegir cómo lo preferís:\n\n• *Andreani*\n• *Correo Argentino*\n• *Servicio privado de moto envío*\n\nCualquiera de las tres opciones va siempre por cuenta del cliente. ¿Querés que te ayude con algún producto en particular? 😊';
+
+function esConsultaEnvio(t) {
+  var n = normTxt(t);
+  var claves = ["envio", "envios", "enviar", "enviame", "mandan", "mando", "despach", "correo", "andreani", "moto", "flete", "llega a"];
+  for (var i = 0; i < claves.length; i++) {
+    if (n.indexOf(claves[i]) >= 0) return true;
+  }
+  return false;
+}
+
 // ============ DERIVACION A UNA PERSONA ============
 var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\na. ✅ Sí, que me contacten\n\nb. 👋 No, gracias';
 
@@ -520,7 +532,7 @@ function productReply(p) {
   msg += "📦 " + stockLabel(p) + "\n";
   var feats = (p.caracteristicas || "").split("\n").filter(function (l) { return l.trim().length > 0; }).slice(0, 3);
   if (feats.length) msg += "\n" + feats.map(function (l) { return "• " + l.trim(); }).join("\n") + "\n";
-  msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
+  msg += "\nEl envio corre por cuenta del cliente (Andreani, Correo Argentino o moto privada). Queres que te pase mas info o te contacto con el equipo?";
   return msg;
 }
 
@@ -539,7 +551,7 @@ function promoReply(pr, productos) {
   var stock2 = p2 ? stockLabel(p2).toLowerCase() : "a confirmar";
   msg += "📦 " + (p1 ? p1.descripcion : pr.producto_1_descripcion) + ": " + stock1 + "\n";
   msg += "📦 " + (p2 ? p2.descripcion : pr.producto_2_descripcion) + ": " + stock2 + "\n";
-  msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
+  msg += "\nEl envio corre por cuenta del cliente (Andreani, Correo Argentino o moto privada). Queres que te pase mas info o te contacto con el equipo?";
   return msg;
 }
 
@@ -613,6 +625,13 @@ async function handleConversational(from, userText, data) {
       return { msg: "Encontre varias opciones parecidas 😊 Decime cual te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
     }
     return { msg: productReply(scored[0].p) };
+  }
+
+  // consultas de envio: se responden con las opciones de despacho
+  if (esConsultaEnvio(userText)) {
+    data.handoffOffered = false;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: SHIPPING_MSG };
   }
 
   if (looksLikeService(userText)) {

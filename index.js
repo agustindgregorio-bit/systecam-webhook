@@ -103,6 +103,27 @@ async function sendBookingEmail(clientEmail, companyName, serviceType, bookedDat
   }
 }
 
+var LOG_API = "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/ConversationLog";
+
+// Guarda el mensaje crudo que entra al bot (sirve para leer codigos de verificacion de Instagram, etc.)
+function guardarMensajeCrudo(phone, texto) {
+  try {
+    fetch(LOG_API, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        telefono: phone,
+        mensaje_cliente: texto,
+        respuesta_bot: "",
+        estado: "RAW_IN",
+        fecha_hora: new Date().toISOString()
+      })
+    }).catch(function (err) { console.error("guardarMensajeCrudo:", err.message); });
+  } catch (err) {
+    console.error("guardarMensajeCrudo:", err.message);
+  }
+}
+
 function logConversation(phone, userText, botResponse, state, clientName) {
   try {
     var logMsg = "LOG_CONVERSATION|" + phone + "|" + (userText || "") + "|" + (botResponse || "") + "|" + (state || "") + "|" + (clientName || "");
@@ -1482,6 +1503,7 @@ app.post("/webhook", async function(req, res) {
     }
     if (!userText) return;
     console.log("Mensaje de " + from + ": " + userText);
+    guardarMensajeCrudo(from, userText);
 
     // Staff members get a report of recent client interactions
     if (STAFF_PHONES.indexOf(from) !== -1) {

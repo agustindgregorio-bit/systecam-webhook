@@ -1489,7 +1489,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cesy-pat-2";
+var BUILD_TAG = "probe-adm-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1508,6 +1508,39 @@ app.get("/probe", async function (req, res) {
   await test("adm_item", ADM_REST + "ItemBase?limit=1");
   await test("cesy_log", "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/ConversationLog?limit=1");
   out.largo_token = t.length;
+  res.json(out);
+});
+
+app.get("/probe-adm", async function (req, res) {
+  var out = {};
+  var t = process.env.BASE44_PAT || process.env.CESY_PAT;
+  var base = "https://base44.app/api/apps/" + ADM_APP_ID;
+  var schema = {
+    type: "object",
+    properties: {
+      telefono: { type: "string" },
+      origen: { type: "string" },
+      estado: { type: "string" },
+      fecha_lead: { type: "string" },
+      fecha_envio: { type: "string" },
+      mensaje_inicial: { type: "string" },
+      nota: { type: "string" }
+    }
+  };
+  async function intento(nombre, method, url, body) {
+    try {
+      var r = await fetch(url, {
+        method: method,
+        headers: { "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + t },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      var txt = await r.text();
+      out[nombre] = { status: r.status, body: txt.slice(0, 300) };
+    } catch (e) { out[nombre] = "err: " + e.message; }
+  }
+  await intento("post_entities", "POST", base + "/entities", { name: "SeguimientoLeadBot", schema: schema });
+  await intento("put_entity", "PUT", base + "/entities/SeguimientoLeadBot", { schema: schema });
+  await intento("get_entity", "GET", base + "/entities/SeguimientoLeadBot?limit=1", null);
   res.json(out);
 });
 

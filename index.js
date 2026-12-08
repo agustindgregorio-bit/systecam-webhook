@@ -1489,7 +1489,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "probe-adm-1";
+var BUILD_TAG = "probe-kv-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1538,9 +1538,8 @@ app.get("/probe-adm", async function (req, res) {
       out[nombre] = { status: r.status, body: txt.slice(0, 300) };
     } catch (e) { out[nombre] = "err: " + e.message; }
   }
-  await intento("post_entities", "POST", base + "/entities", { name: "SeguimientoLeadBot", schema: schema });
-  await intento("put_entity", "PUT", base + "/entities/SeguimientoLeadBot", { schema: schema });
-  await intento("get_entity", "GET", base + "/entities/SeguimientoLeadBot?limit=1", null);
+  await intento("post_kv", "POST", base + "/entities/ConfiguracionSistema", { clave: "seguimientos_ig_test", valor: "[]" });
+  await intento("get_kv", "GET", base + "/entities/ConfiguracionSistema?limit=5", null);
   res.json(out);
 });
 

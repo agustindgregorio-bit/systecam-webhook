@@ -464,6 +464,23 @@ function scorePromo(pr, toksArr, rawNorm) {
   return s;
 }
 
+// marcas con reposicion inmediata: si no hay stock, se consigue y se envia igual
+var MARCAS_REPOSICION = ["ezviz", "hikvision", "soul"];
+
+function tieneReposicion(p) {
+  var m = normTxt((p && p.marca) || "");
+  for (var i = 0; i < MARCAS_REPOSICION.length; i++) {
+    if (m.indexOf(MARCAS_REPOSICION[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function stockLabel(p) {
+  if (p.disponible) return "En stock";
+  if (tieneReposicion(p)) return "Con reposición inmediata";
+  return "Sin stock por el momento";
+}
+
 function productReply(p) {
   var msg = "*" + p.descripcion + "*";
   if (p.modelo) msg += " (" + p.modelo + ")";
@@ -471,7 +488,7 @@ function productReply(p) {
   var precio = money(p.precio);
   if (precio) msg += "💰 Precio: *" + precio + "*\n";
   else msg += "💰 Precio: te lo confirma el equipo\n";
-  msg += "📦 " + (p.disponible ? "Con stock disponible" : "Sin stock por el momento") + "\n";
+  msg += "📦 " + stockLabel(p) + "\n";
   var feats = (p.caracteristicas || "").split("\n").filter(function (l) { return l.trim().length > 0; }).slice(0, 3);
   if (feats.length) msg += "\n" + feats.map(function (l) { return "• " + l.trim(); }).join("\n") + "\n";
   msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
@@ -489,8 +506,8 @@ function promoReply(pr, productos) {
   var promo = money(pr.precio_promo);
   if (promo) msg += "💰 Precio del combo: *" + promo + "*\n";
   if (pr.descuento_pct) msg += "🏷️ " + pr.descuento_pct + "% de descuento sobre la suma de ambos\n";
-  var stock1 = p1 ? (p1.disponible ? "con stock" : "sin stock") : "a confirmar";
-  var stock2 = p2 ? (p2.disponible ? "con stock" : "sin stock") : "a confirmar";
+  var stock1 = p1 ? stockLabel(p1).toLowerCase() : "a confirmar";
+  var stock2 = p2 ? stockLabel(p2).toLowerCase() : "a confirmar";
   msg += "📦 " + (p1 ? p1.descripcion : pr.producto_1_descripcion) + ": " + stock1 + "\n";
   msg += "📦 " + (p2 ? p2.descripcion : pr.producto_2_descripcion) + ": " + stock2 + "\n";
   msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
@@ -546,7 +563,8 @@ async function handleConversational(from, userText, data) {
       var top = scored.slice(0, 3);
       var list = top.map(function (x) {
         var pr = money(x.p.precio);
-        return "• *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + (x.p.disponible ? "" : " (sin stock)");
+        var marca = x.p.disponible ? "" : (tieneReposicion(x.p) ? " (reposición inmediata)" : " (sin stock)");
+        return "• *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + marca;
       }).join("\n");
       return { msg: "Encontre varias opciones parecidas 😊 Decime cual te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
     }

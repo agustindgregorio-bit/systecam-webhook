@@ -9,6 +9,7 @@ const PHONE_NUMBER_ID = "1267250503134581";
 // ============ API ENDPOINTS ============
 var CALENDAR_API = "https://cesy.base44.app/api/apps/6a62196e2adcb0256123773e/functions/calendarManager";
 var LOOKUP_API = "https://systecam-admin-flow.base44.app/api/apps/6a68d0fd479a5dbdc16652fb/functions/lookupClient";
+var CATALOG_API = "https://systecam-admin-flow.base44.app/api/apps/6a68d0fd479a5dbdc16652fb/functions/catalogPublic";
 var EMAIL_API = "https://cesy.base44.app/api/apps/6a62196e2adcb0256123773e/functions/sendBookingEmail";
 var AGENT_API = "https://app.base44.com/api/agents/6a62196e2adcb0256123773e/conversations/6a621972c2ba4e8b611c5197/messages";
 var BASE44_KEY = process.env.BASE44_API_KEY;
@@ -255,7 +256,308 @@ function parseSelection(text, maxSlots) {
   return indices;
 }
 
+
+// ============ MODO CONVERSACIONAL: PRODUCTOS ============
+var WELCOME_MSG = 'Hola! Como estas? Soy *Cesy*, la asistente virtual de *Systecam* 😊 En que puedo ayudarte?\n\nSi viste algun producto o promo en nuestras redes, contame cual te intereso (por ej. *EVO400*, *S600*) y te paso precio y stock al toque.\n\nSi necesitas un presupuesto, un servicio tecnico o hablar con una persona, escribi *menu* y te muestro las opciones.';
+
+var catalogCache = { at: 0, data: null };
+var CATALOG_TTL = 5 * 60 * 1000;
+
+var ADM_APP_ID = "6a68d0fd479a5dbdc16652fb";
+var ADM_REST = "https://base44.app/api/apps/" + ADM_APP_ID + "/entities/";
+var BASE44_PAT = process.env.BASE44_PAT;
+
+async function restList(entity, limit) {
+  try {
+    var headers = { "Accept": "application/json" };
+    if (BASE44_PAT) { headers["Authorization"] = "Bearer " + BASE44_PAT; }
+    var res = await fetch(ADM_REST + entity + "?limit=" + (limit || 300), { headers: headers });
+    if (!res.ok) { console.error("REST " + entity + " status " + res.status); return null; }
+    var j = await res.json();
+    if (Array.isArray(j)) return j;
+    if (j && Array.isArray(j.items)) return j.items;
+    if (j && Array.isArray(j.data)) return j.data;
+    return null;
+  } catch (err) {
+    console.error("REST " + entity + " error: " + err.message);
+    return null;
+  }
+}
+
+function publicPrice(it) {
+  var costo = it.proveedor;
+  var pct = it.porcentaje;
+  if (typeof costo === "number" && typeof pct === "number" && costo > 0) return Math.round(costo * (1 + pct / 100));
+  if (typeof it.pre_efect === "number" && it.pre_efect > 0) return Math.round(it.pre_efect);
+  return null;
+}
+
+async function buildCatalogFromAdm() {
+  var items = await restList("ItemBase", 300);
+  if (!items || !items.length) return null;
+  var promosRaw = await restList("MarketingPromo", 50);
+  var productos = [];
+  var byId = {};
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (it.tipo && it.tipo !== "producto") continue;
+    var p = {
+      id: it.id,
+      descripcion: it.descripcion || "",
+      marca: it.marca || "",
+      modelo: it.modelo || "",
+      caracteristicas: it.caracteristicas || "",
+      disponible: (typeof it.stock === "number" ? it.stock : 0) > 0,
+      precio: publicPrice(it)
+    };
+    productos.push(p);
+    byId[p.id] = p;
+  }
+  var promos = [];
+  var list = promosRaw || [];
+  for (var k = 0; k < list.length; k++) {
+    var pr = list[k];
+    var p1 = byId[pr.producto_1_id];
+    var p2 = byId[pr.producto_2_id];
+    var precioPromo = null;
+    if (p1 && p2 && p1.precio && p2.precio && typeof pr.descuento_pct === "number") {
+      precioPromo = Math.round((p1.precio + p2.precio) * (1 - pr.descuento_pct / 100));
+    }
+    promos.push({
+      id: pr.id,
+      titulo: pr.titulo || "",
+      descuento_pct: pr.descuento_pct || 0,
+      producto_1_id: pr.producto_1_id,
+      producto_1_descripcion: pr.producto_1_descripcion || "",
+      producto_2_id: pr.producto_2_id,
+      producto_2_descripcion: pr.producto_2_descripcion || "",
+      precio_promo: precioPromo
+    });
+  }
+  return { ok: true, productos: productos, promos: promos };
+}
+
+async function fetchCatalog() {
+  var now = Date.now();
+  if (catalogCache.data && (now - catalogCache.at) < CATALOG_TTL) return catalogCache.data;
+  var data = null;
+  if (BASE44_PAT) data = await buildCatalogFromAdm();
+  if (!data) {
+    try {
+      var res = await fetch(CATALOG_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: "", limit: 100 }) });
+      var json = await res.json();
+      if (json && json.ok === true) data = json;
+    } catch (err) {
+      console.error("Error fetchCatalog API:", err.message);
+    }
+  }
+  if (data) catalogCache = { at: now, data: data };
+  return data || catalogCache.data || null;
+}
+
+function normTxt(s) {
+  return (s || "").toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+var STOPWORDS = ["hola","buenas","buenos","buen","dia","tardes","noches","cesy","soy","quiero","quisiera","querria","queria","me","interesa","intereso","interesaria","el","la","los","las","lo","de","del","un","una","unos","unas","combo","combos","promo","promos","promocion","precio","precios","cuanto","cuanta","sale","salen","stock","hay","tenes","tiene","tienen","por","para","y","con","sin","info","informacion","saber","necesito","necesitaria","consulta","pregunta","favor","gracias","si","ok","dale","hola","esta","este","ese","esa","mi","tu","que","cual","como","viste","vi","publicaron","instagram","ig","redes"];
+
+function toks(s) {
+  var arr = normTxt(s).replace(/[^a-z0-9\s]/g, " ").split(/\s+/);
+  var out = [];
+  for (var i = 0; i < arr.length; i++) {
+    var t = arr[i];
+    if (t.length > 1 && STOPWORDS.indexOf(t) < 0) out.push(t);
+  }
+  return out;
+}
+
+function money(n) {
+  if (n === null || n === undefined || isNaN(n)) return null;
+  var v = Math.round(n).toString();
+  var out = "";
+  for (var i = 0; i < v.length; i++) {
+    var rem = v.length - i;
+    out += v[i];
+    if (rem > 1 && (rem - 1) % 3 === 0) out += ".";
+  }
+  return "$" + out;
+}
+
+var BLOCKED_TOPICS = ["costo","costos","margen","margenes","proveedor","proveedores","ganancia","ganancias","comision","mayorista","mayoristas","facturacion","facturan","abonado","abonados","deuda","deudas","sueldo","sueldos","empleado","empleados","legajo","base de datos","contraseña","password","token","api key","servidor","servidores","ip ","cuit de","cuanto pagas","cuanto les cuesta","cuanto sale a ustedes","precio de costo","ganan","ganamos","ganas","sacan por","a cuanto lo compran","cuanto lo compran","comisionan"];
+
+function isBlocked(text) {
+  var n = normTxt(text);
+  for (var i = 0; i < BLOCKED_TOPICS.length; i++) {
+    if (n.indexOf(BLOCKED_TOPICS[i]) >= 0) return true;
+  }
+  return false;
+}
+
+var BLOCKED_REPLY = 'Esa informacion la maneja directamente el equipo de Systecam 😊 Si queres, te paso con una persona: escribi *menu* y elegi la opcion de hablar con alguien.';
+
+var SERVICE_HINTS = ["presupuesto","instalar","instalacion","camara","camaras","alarma","portero","control de acceso","servicio tecnico","service","monitoreo","sport","ezviz","turno","relevamiento","visita","arreglo","reparacion"];
+
+function looksLikeService(text) {
+  var n = normTxt(text);
+  for (var i = 0; i < SERVICE_HINTS.length; i++) {
+    if (n.indexOf(SERVICE_HINTS[i]) >= 0) return true;
+  }
+  return false;
+}
+
+var rateMap = new Map();
+function rateAllowed(from) {
+  var now = Date.now();
+  var arr = (rateMap.get(from) || []).filter(function (t) { return now - t < 3600000; });
+  if (arr.length >= 15) { rateMap.set(from, arr); return false; }
+  arr.push(now);
+  rateMap.set(from, arr);
+  return true;
+}
+
+function scoreProduct(p, toksArr, rawNorm) {
+  var s = 0;
+  var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "");
+  if (mod.length >= 3 && rawNorm.replace(/[^a-z0-9]/g, "").indexOf(mod) >= 0) s += 100;
+  var marca = normTxt(p.marca || "");
+  if (marca && toksArr.indexOf(marca) >= 0) s += 25;
+  var dt = toks(p.descripcion || "");
+  var djoin = dt.join(" ");
+  for (var i = 0; i < toksArr.length; i++) {
+    var t = toksArr[i];
+    if (dt.indexOf(t) >= 0) s += 12;
+    else if (t.length >= 4 && djoin.indexOf(t) >= 0) s += 6;
+  }
+  return s;
+}
+
+function scorePromo(pr, toksArr, rawNorm) {
+  var s = 0;
+  var t = toks((pr.titulo || "") + " " + (pr.producto_1_descripcion || "") + " " + (pr.producto_2_descripcion || ""));
+  var tjoin = t.join(" ");
+  for (var i = 0; i < toksArr.length; i++) {
+    var x = toksArr[i];
+    if (t.indexOf(x) >= 0) s += 14;
+    else if (x.length >= 4 && tjoin.indexOf(x) >= 0) s += 8;
+  }
+  var flat = rawNorm.replace(/[^a-z0-9]/g, " ");
+  function mentioned(desc) {
+    var pt = toks(desc || "");
+    for (var j = 0; j < pt.length; j++) {
+      if (pt[j].length >= 4 && flat.indexOf(pt[j]) >= 0) return true;
+    }
+    return false;
+  }
+  if (mentioned(pr.producto_1_descripcion) && mentioned(pr.producto_2_descripcion)) s += 120;
+  return s;
+}
+
+function productReply(p) {
+  var msg = "*" + p.descripcion + "*";
+  if (p.modelo) msg += " (" + p.modelo + ")";
+  msg += " 🛒\n\n";
+  var precio = money(p.precio);
+  if (precio) msg += "💰 Precio: *" + precio + "*\n";
+  else msg += "💰 Precio: te lo confirma el equipo\n";
+  msg += "📦 " + (p.disponible ? "Con stock disponible" : "Sin stock por el momento") + "\n";
+  var feats = (p.caracteristicas || "").split("\n").filter(function (l) { return l.trim().length > 0; }).slice(0, 3);
+  if (feats.length) msg += "\n" + feats.map(function (l) { return "• " + l.trim(); }).join("\n") + "\n";
+  msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
+  return msg;
+}
+
+function promoReply(pr, productos) {
+  var byId = {};
+  for (var i = 0; i < productos.length; i++) byId[productos[i].id] = productos[i];
+  var p1 = byId[pr.producto_1_id];
+  var p2 = byId[pr.producto_2_id];
+  var msg = "*" + pr.titulo + "* 🎁\n\n";
+  msg += "• " + pr.producto_1_descripcion + "\n";
+  msg += "• " + pr.producto_2_descripcion + "\n\n";
+  var promo = money(pr.precio_promo);
+  if (promo) msg += "💰 Precio del combo: *" + promo + "*\n";
+  if (pr.descuento_pct) msg += "🏷️ " + pr.descuento_pct + "% de descuento sobre la suma de ambos\n";
+  var stock1 = p1 ? (p1.disponible ? "con stock" : "sin stock") : "a confirmar";
+  var stock2 = p2 ? (p2.disponible ? "con stock" : "sin stock") : "a confirmar";
+  msg += "📦 " + (p1 ? p1.descripcion : pr.producto_1_descripcion) + ": " + stock1 + "\n";
+  msg += "📦 " + (p2 ? p2.descripcion : pr.producto_2_descripcion) + ": " + stock2 + "\n";
+  msg += "\nEl envio corre por cuenta del cliente. Queres que te pase mas info o te contacto con el equipo?";
+  return msg;
+}
+
+async function handleConversational(from, userText, data) {
+  if (!rateAllowed(from)) {
+    return { msg: "Recibi muchos mensajes seguidos 😅 Para no marearte, seguimos en un rato o te paso con una persona: escribi *menu*." };
+  }
+  if (isBlocked(userText)) {
+    return { msg: BLOCKED_REPLY };
+  }
+
+  var catalog = await fetchCatalog();
+  if (!catalog) {
+    userStates.set(from, { state: "START", data: {} });
+    return { msg: "Estoy teniendo un problema tecnico para consultar el catalogo 😅 Te muestro las opciones mientras tanto.\n\n" + MAIN_MENU };
+  }
+
+  var productos = catalog.productos || [];
+  var promos = catalog.promos || [];
+  var rawNorm = normTxt(userText);
+  var toksArr = toks(userText);
+
+  if (!toksArr.length) {
+    return { msg: "Contame que producto o promo te intereso y te paso precio y stock 😊 Por ejemplo: *EVO400*, *S600* o *combo EVO400 + S600*." };
+  }
+
+  var bestPromo = null, bestPromoScore = 0;
+  for (var i = 0; i < promos.length; i++) {
+    var ps = scorePromo(promos[i], toksArr, rawNorm);
+    if (ps > bestPromoScore) { bestPromoScore = ps; bestPromo = promos[i]; }
+  }
+
+  var scored = [];
+  for (var j = 0; j < productos.length; j++) {
+    var sc = scoreProduct(productos[j], toksArr, rawNorm);
+    if (sc > 0) scored.push({ p: productos[j], s: sc });
+  }
+  scored.sort(function (a, b) { return b.s - a.s; });
+
+  if (bestPromo && bestPromoScore >= 40 && bestPromoScore >= (scored.length ? scored[0].s : 0)) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: promoReply(bestPromo, productos) };
+  }
+
+  if (scored.length && scored[0].s >= 12) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    if (scored.length > 1 && scored[1].s >= scored[0].s * 0.8) {
+      var top = scored.slice(0, 3);
+      var list = top.map(function (x) {
+        var pr = money(x.p.precio);
+        return "• *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + (x.p.disponible ? "" : " (sin stock)");
+      }).join("\n");
+      return { msg: "Encontre varias opciones parecidas 😊 Decime cual te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
+    }
+    return { msg: productReply(scored[0].p) };
+  }
+
+  if (looksLikeService(userText)) {
+    userStates.set(from, { state: "START", data: {} });
+    return { msg: "Para eso te muestro las opciones y lo vemos juntos 😊\n\n" + MAIN_MENU };
+  }
+
+  data.noMatch = (data.noMatch || 0) + 1;
+  if (data.noMatch >= 3) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Creo que no estoy encontrando lo que buscas 😅 Te paso con una persona del equipo para que te ayude mejor: escribi *menu* y elegi *Hablar con una persona*, o esperanos en el horario de atencion (lunes a sabado de 09:00 a 13:00)." };
+  }
+  userStates.set(from, { state: "CONV", data: data });
+  return { msg: "No encontre ese producto en el catalogo 😅 Decime el modelo exacto (por ej. *EVO400* o *S600*) o escribi *menu* para ver las opciones." };
+}
+
 // ============ STATE DEFINITIONS ============
+
 
 var STATES = {
   START: {
@@ -325,7 +627,7 @@ var STATES = {
   CORP_MONITOREO_PROPOSAL: {
     msg: 'Genial! Te envio ahora mismo la *propuesta completa del servicio de Monitoreo de Estado* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a sabado de 09:00 a 13:00*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     sendPDF: true,
-    pdfUrl: "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/b91786ec5_e2749948f_SYSTECAM_Monitoreo_de_Estado_Presentacion.pdf",
+    pdfUrl: "https://media.base44.com/files/public/6a62196e2adcb0256123773e/da696fa76_Monitoreodeestado.pdf",
     pdfName: "Systecam-Monitoreo-de-Estado.pdf",
     pdfCaption: "Propuesta - Monitoreo de Estado SYSTECAM",
     next: { a: "START", b: "END_FINALIZAR" }
@@ -570,16 +872,40 @@ async function processMessage(from, userText) {
   // END state - only respond to greetings
   if (state && state.isEnd) {
     if (text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
-      userStates.set(from, { state: "START", data: {} });
-      return { msg: STATES.START.msg };
+      userStates.set(from, { state: "CONV", data: {} });
+      return { msg: WELCOME_MSG };
     }
     return { msg: 'Gracias por tu mensaje! Si necesitas ayuda, escribi *"hola Cesy"* para comenzar de nuevo. 😊' };
   }
 
   // Greeting at START
   if (currentState === "START" && text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
+    userStates.set(from, { state: "CONV", data: {} });
+    return { msg: WELCOME_MSG };
+  }
+
+  // atajos: volver al menu desde el modo conversacional
+  if (text === "menu" || text === "menú" || text === "opciones" || text === "menu principal" || text === "menú principal") {
     userStates.set(from, { state: "START", data: {} });
-    return { msg: STATES.START.msg };
+    return { msg: MAIN_MENU };
+  }
+
+  // en modo conversacional una letra suelta es una opcion del menu
+  if (currentState === "CONV" && /^[a-h]$/.test(text)) {
+    userStates.set(from, { state: "START", data: {} });
+    currentState = "START";
+    state = STATES.START;
+  }
+
+  // modo conversacional (productos)
+  if (currentState === "CONV") {
+    return await handleConversational(from, userText, data);
+  }
+
+  // texto libre en el menu principal -> modo conversacional
+  if (currentState === "START" && !/^[a-h]$/.test(text)) {
+    userStates.set(from, { state: "CONV", data: {} });
+    return await handleConversational(from, userText, {});
   }
 
   if (!state) {

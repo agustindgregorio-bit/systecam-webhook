@@ -464,6 +464,35 @@ function scorePromo(pr, toksArr, rawNorm) {
   return s;
 }
 
+// ============ DERIVACION A UNA PERSONA ============
+var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\na. ✅ Sí, que me contacten\n\nb. 👋 No, gracias';
+
+var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
+
+function pareceConsultaProducto(t) {
+  var n = normTxt(t);
+  var claves = ["precio", "stock", "combo", "modelo", "disponib", "cuanto sale", "cuanto esta", "caracteristica", "promo"];
+  for (var i = 0; i < claves.length; i++) {
+    if (n.indexOf(claves[i]) >= 0) return true;
+  }
+  var partes = n.split(/\s+/);
+  for (var j = 0; j < partes.length; j++) {
+    if (partes[j].length >= 3 && /[0-9]/.test(partes[j])) return true;
+  }
+  return false;
+}
+
+async function notificarEquipo(from, consulta) {
+  var aviso = '📩 *Consulta para derivar*\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
+  for (var i = 0; i < STAFF_PHONES.length; i++) {
+    try {
+      await sendWhatsApp(STAFF_PHONES[i], aviso);
+    } catch (err) {
+      console.error("notificarEquipo:", err.message);
+    }
+  }
+}
+
 // marcas con reposicion inmediata: si no hay stock, se consigue y se envia igual
 var MARCAS_REPOSICION = ["ezviz", "hikvision", "soul"];
 
@@ -520,6 +549,21 @@ async function handleConversational(from, userText, data) {
   }
   if (isBlocked(userText)) {
     return { msg: BLOCKED_REPLY };
+  }
+
+  // respuesta al ofrecimiento de derivacion
+  if (data.handoffOffered) {
+    var r = normTxt(userText).trim();
+    if (/^(a|si|sí|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
+      await notificarEquipo(from, data.ultimaConsulta || userText);
+      userStates.set(from, { state: "END_NO_THANKS", data: {} });
+      return { msg: HANDOFF_DONE };
+    }
+    if (/^(b|no|no gracias|nop|nope)$/.test(r)) {
+      userStates.set(from, { state: "END_NO_THANKS", data: {} });
+      return { msg: NO_THANKS_CLOSE };
+    }
+    data.handoffOffered = false;
   }
 
   var catalog = await fetchCatalog();
@@ -582,6 +626,14 @@ async function handleConversational(from, userText, data) {
     userStates.set(from, { state: "CONV", data: data });
     return { msg: "Creo que no estoy encontrando lo que buscas 😅 Te paso con una persona del equipo para que te ayude mejor: escribi *menu* y elegi *Hablar con una persona*, o esperanos en el horario de atencion (lunes a sabado de 09:00 a 13:00)." };
   }
+  // consulta que no es de productos/precios/combos: no se informa, se ofrece derivar
+  if (!pareceConsultaProducto(userText)) {
+    data.handoffOffered = true;
+    data.ultimaConsulta = userText;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: HANDOFF_OFFER };
+  }
+
   userStates.set(from, { state: "CONV", data: data });
   return { msg: "No encontre ese producto en el catalogo 😅 Decime el modelo exacto (por ej. *EVO400* o *S600*) o escribi *menu* para ver las opciones." };
 }

@@ -1481,6 +1481,12 @@ app.get("/webhook", function(req, res) {
   }
 });
 
+var BUILD_TAG = "rawlog-2";
+
+app.get("/version", function (req, res) {
+  res.json({ build: BUILD_TAG, commit: "dd3e9f2+" });
+});
+
 app.post("/webhook", async function(req, res) {
   res.status(200).send("OK");
   try {
@@ -1497,13 +1503,16 @@ app.post("/webhook", async function(req, res) {
     var userText = "";
     if (msgType === "text") {
       userText = (message.text && message.text.body) || "";
-    } else {
+    }
+    // se registra todo lo que entra, sea texto o no (sirve para codigos de verificacion)
+    var crudo = userText || ("[" + msgType + "] " + JSON.stringify(message).slice(0, 600));
+    console.log("Mensaje de " + from + " (" + msgType + "): " + crudo);
+    guardarMensajeCrudo(from, crudo);
+    if (msgType !== "text") {
       console.log("Tipo ignorado: " + msgType);
       return;
     }
     if (!userText) return;
-    console.log("Mensaje de " + from + ": " + userText);
-    guardarMensajeCrudo(from, userText);
 
     // Staff members get a report of recent client interactions
     if (STAFF_PHONES.indexOf(from) !== -1) {

@@ -110,7 +110,7 @@ function guardarMensajeCrudo(phone, texto) {
   try {
     fetch(LOG_API, {
       method: "POST",
-      headers: authHeaders(),
+      headers: botHeaders(),
       body: JSON.stringify({
         telefono: phone,
         mensaje_cliente: texto,
@@ -844,11 +844,19 @@ function authHeaders() {
   return h;
 }
 
+// las tablas del bot viven en la app Cesy, que necesita su propio token
+function botHeaders() {
+  var h = { "Content-Type": "application/json" };
+  var t = process.env.CESY_PAT || process.env.BASE44_PAT;
+  if (t) h["Authorization"] = "Bearer " + t;
+  return h;
+}
+
 async function crearSeguimiento(phone, mensaje, origen) {
   try {
     await fetch(SEGUIMIENTO_API, {
       method: "POST",
-      headers: authHeaders(),
+      headers: botHeaders(),
       body: JSON.stringify({
         telefono: phone,
         origen: origen || "instagram",
@@ -866,14 +874,14 @@ async function crearSeguimiento(phone, mensaje, origen) {
 
 async function cancelarSeguimiento(phone) {
   try {
-    var res = await fetch(SEGUIMIENTO_API + "?estado=pendiente&limit=100", { headers: authHeaders() });
+    var res = await fetch(SEGUIMIENTO_API + "?estado=pendiente&limit=100", { headers: botHeaders() });
     var data = await res.json();
     var arr = Array.isArray(data) ? data : (data.items || []);
     for (var i = 0; i < arr.length; i++) {
       if (String(arr[i].telefono) !== String(phone)) continue;
       await fetch(SEGUIMIENTO_API + "/" + arr[i].id, {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: botHeaders(),
         body: JSON.stringify({ estado: "cancelado" })
       });
       console.log("Seguimiento cancelado para " + phone);
@@ -1481,7 +1489,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "rawlog-3";
+var BUILD_TAG = "cesy-pat-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1490,26 +1498,28 @@ app.get("/recent", function (req, res) {
 
 app.get("/debug-write", async function (req, res) {
   try {
-    var r = await fetch(LOG_API, {
+    var esLead = String(req.query.lead || "") === "1";
+    var url = esLead ? SEGUIMIENTO_API : LOG_API;
+    var cuerpo = esLead
+      ? { telefono: "5490000000009", origen: "prueba", estado: "cancelado", fecha_lead: new Date().toISOString(), mensaje_inicial: "prueba de escritura" }
+      : { telefono: "DEBUG", mensaje_cliente: "prueba de escritura", respuesta_bot: "", estado: "DEBUG_WRITE", fecha_hora: new Date().toISOString() };
+    var r = await fetch(url, {
       method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        telefono: "DEBUG",
-        mensaje_cliente: "prueba de escritura",
-        respuesta_bot: "",
-        estado: "DEBUG_WRITE",
-        fecha_hora: new Date().toISOString()
-      })
+      headers: botHeaders(),
+      body: JSON.stringify(cuerpo)
     });
     var txt = await r.text();
-    res.json({ status: r.status, body: txt.slice(0, 400), tiene_pat: !!process.env.BASE44_PAT, tiene_key: !!process.env.BASE44_API_KEY });
+    res.json({ status: r.status, body: txt.slice(0, 400), tiene_pat: !!process.env.BASE44_PAT, tiene_cesy: !!process.env.CESY_PAT });
   } catch (e) {
     res.json({ error: e.message });
   }
 });
 
 app.get("/version", function (req, res) {
-  res.json({ build: BUILD_TAG, commit: "dd3e9f2+" });
+  var envs = Object.keys(process.env).filter(function (k) {
+    return /^(BASE44_PAT|CESY_PAT|CESY_KEY|META_WHATSAPP_TOKEN|BASE44_API_KEY)$/.test(k);
+  });
+  res.json({ build: BUILD_TAG, envs: envs, cesy: !!process.env.CESY_PAT, pat: !!process.env.BASE44_PAT });
 });
 
 app.post("/webhook", async function(req, res) {

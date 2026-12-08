@@ -493,14 +493,26 @@ function esConsultaComboGenerica(t) {
   return false;
 }
 
+function combosConProducto(promos, productoId) {
+  var id = String(productoId);
+  return (promos || []).filter(function (pr) {
+    return String(pr.producto_1) === id || String(pr.producto_2) === id ||
+           String(pr.producto_1_id) === id || String(pr.producto_2_id) === id;
+  });
+}
+
+function lineasPromos(promos) {
+  return promos.map(function (pr) {
+    var pp = money(pr.precio_promo);
+    return "• *" + pr.titulo + "*" + (pp ? " - " + pp : "");
+  }).join("\n");
+}
+
 function respuestaCombos(promos) {
   if (!promos.length) {
     return 'Ahora mismo no tengo combos publicados 😅 Pero si queres te paso precio de Smart Watches, Auriculares o Camaras WiFi: decime cual te interesa.';
   }
-  var lineas = promos.slice(0, 6).map(function (pr) {
-    var pp = money(pr.precio_promo);
-    return "• *" + pr.titulo + "*" + (pp ? " - " + pp : "");
-  }).join("\n");
+  var lineas = lineasPromos(promos.slice(0, 6));
   return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nQueres alguno en especial? Decime marca y modelo de al menos un producto del combo (por ej. *EVO400* o *CS-H1c*) y te paso el detalle completo.';
 }
 
@@ -692,6 +704,16 @@ async function handleConversational(from, userText, data) {
 
   if (bestPromo && bestPromoScore >= 40 && bestPromoScore >= (scored.length ? scored[0].s : 0)) {
     data.noMatch = 0;
+    var otrosCombos = promos.filter(function (pr) {
+      return pr !== bestPromo && scorePromo(pr, toksArr, rawNorm) >= bestPromoScore * 0.8;
+    });
+    if (otrosCombos.length) {
+      var todosCombos = [bestPromo].concat(otrosCombos);
+      data.ultimoProducto = todosCombos.map(function (pr) { return pr.titulo; }).join(" / ") + " (combos)";
+      data.ultimoPrecio = money(bestPromo.precio_promo) || "";
+      userStates.set(from, { state: "CONV", data: data });
+      return { msg: 'Tenemos estos combos con lo que me pediste 🎁\n\n' + lineasPromos(todosCombos) + '\n\nDecime cual te interesa y te paso el detalle completo.' };
+    }
     var promoPrecio = money(bestPromo.precio_promo);
     data.ultimoProducto = bestPromo.titulo + " (combo)";
     data.ultimoPrecio = promoPrecio || "";
@@ -714,8 +736,13 @@ async function handleConversational(from, userText, data) {
     var precioTxt = money(scored[0].p.precio);
     data.ultimoProducto = scored[0].p.descripcion;
     data.ultimoPrecio = precioTxt || "";
+    var msgProducto = productReply(scored[0].p);
+    var combosDelProducto = combosConProducto(promos, scored[0].p.id);
+    if (combosDelProducto.length) {
+      msgProducto += "\n\n🎁 Tambien lo tenemos en estos combos:\n" + lineasPromos(combosDelProducto.slice(0, 3)) + "\n\nQueres que te pase el detalle de alguno?";
+    }
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: productReply(scored[0].p) };
+    return { msg: msgProducto };
   }
 
   // intencion fuerte de compra: se deriva al equipo con el producto

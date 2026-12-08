@@ -1483,6 +1483,26 @@ app.get("/webhook", function(req, res) {
 
 var BUILD_TAG = "rawlog-2";
 
+app.get("/debug-write", async function (req, res) {
+  try {
+    var r = await fetch(LOG_API, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        telefono: "DEBUG",
+        mensaje_cliente: "prueba de escritura",
+        respuesta_bot: "",
+        estado: "DEBUG_WRITE",
+        fecha_hora: new Date().toISOString()
+      })
+    });
+    var txt = await r.text();
+    res.json({ status: r.status, body: txt.slice(0, 400), tiene_pat: !!process.env.BASE44_PAT, tiene_key: !!process.env.BASE44_API_KEY });
+  } catch (e) {
+    res.json({ error: e.message });
+  }
+});
+
 app.get("/version", function (req, res) {
   res.json({ build: BUILD_TAG, commit: "dd3e9f2+" });
 });

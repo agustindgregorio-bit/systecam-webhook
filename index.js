@@ -481,6 +481,16 @@ var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del eq
 
 var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
 
+var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
+
+function esIntencionCompra(t) {
+  var n = normTxt(t);
+  for (var i = 0; i < INTENT_COMPRA.length; i++) {
+    if (n.indexOf(INTENT_COMPRA[i]) >= 0) return true;
+  }
+  return false;
+}
+
 function pareceConsultaProducto(t) {
   var n = normTxt(t);
   var claves = ["precio", "stock", "combo", "modelo", "disponib", "cuanto sale", "cuanto esta", "caracteristica", "promo"];
@@ -494,8 +504,10 @@ function pareceConsultaProducto(t) {
   return false;
 }
 
-async function notificarEquipo(from, consulta) {
-  var aviso = '📩 *Consulta para derivar*\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
+async function notificarEquipo(from, consulta, producto, quiereComprar) {
+  var titulo = quiereComprar ? '🔥 *Quiere comprar*' : '📩 *Consulta para derivar*';
+  var aviso = titulo + '\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
+  if (producto) aviso += '\n🛒 Estaba viendo: ' + producto;
   for (var i = 0; i < STAFF_PHONES.length; i++) {
     try {
       await sendWhatsApp(STAFF_PHONES[i], aviso);
@@ -567,7 +579,7 @@ async function handleConversational(from, userText, data) {
   if (data.handoffOffered) {
     var r = normTxt(userText).trim();
     if (/^(a|si|sí|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
-      await notificarEquipo(from, data.ultimaConsulta || userText);
+      await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: HANDOFF_DONE };
     }
@@ -608,6 +620,9 @@ async function handleConversational(from, userText, data) {
 
   if (bestPromo && bestPromoScore >= 40 && bestPromoScore >= (scored.length ? scored[0].s : 0)) {
     data.noMatch = 0;
+    var promoPrecio = money(bestPromo.precio_promo);
+    data.ultimoProducto = bestPromo.titulo + " (combo)";
+    data.ultimoPrecio = promoPrecio || "";
     userStates.set(from, { state: "CONV", data: data });
     return { msg: promoReply(bestPromo, productos) };
   }
@@ -624,7 +639,22 @@ async function handleConversational(from, userText, data) {
       }).join("\n");
       return { msg: "Encontre varias opciones parecidas 😊 Decime cual te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
     }
+    var precioTxt = money(scored[0].p.precio);
+    data.ultimoProducto = scored[0].p.descripcion;
+    data.ultimoPrecio = precioTxt || "";
+    userStates.set(from, { state: "CONV", data: data });
     return { msg: productReply(scored[0].p) };
+  }
+
+  // intencion fuerte de compra: se deriva al equipo con el producto
+  if (esIntencionCompra(userText)) {
+    await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
+    var cierre = '¡Genial! 🎉 Te paso con una persona del equipo para coordinar el pago y el envío';
+    if (data.ultimoProducto) cierre += ' de *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
+    cierre += '. Te van a escribir a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
+    data.handoffOffered = false;
+    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    return { msg: cierre };
   }
 
   // consultas de envio: se responden con las opciones de despacho

@@ -1489,11 +1489,26 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cesy-pat-1";
+var BUILD_TAG = "cesy-pat-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
   res.json({ build: BUILD_TAG, total: mensajesEntrantes.length, mensajes: mensajesEntrantes.slice(-25).reverse() });
+});
+
+app.get("/probe", async function (req, res) {
+  var out = {};
+  var t = process.env.CESY_PAT || "";
+  async function test(nombre, url) {
+    try {
+      var r = await fetch(url, { headers: { "Accept": "application/json", "Authorization": "Bearer " + t } });
+      out[nombre] = r.status;
+    } catch (e) { out[nombre] = "err"; }
+  }
+  await test("adm_item", ADM_REST + "ItemBase?limit=1");
+  await test("cesy_log", "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/ConversationLog?limit=1");
+  out.largo_token = t.length;
+  res.json(out);
 });
 
 app.get("/debug-write", async function (req, res) {

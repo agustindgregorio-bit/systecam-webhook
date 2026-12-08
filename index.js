@@ -577,6 +577,34 @@ function promoReply(pr, productos) {
   return msg;
 }
 
+var MARCAS_HABILITADAS = ["soul", "ezviz", "hikvision"];
+
+function marcaHabilitada(p) {
+  var m = normTxt((p && p.marca) || "");
+  for (var i = 0; i < MARCAS_HABILITADAS.length; i++) {
+    if (m.indexOf(MARCAS_HABILITADAS[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function filtrarCatalogo(catalog) {
+  var productos = (catalog.productos || []).filter(marcaHabilitada);
+  var idsOk = {};
+  for (var i = 0; i < productos.length; i++) idsOk[String(productos[i].id)] = true;
+  var promos = (catalog.promos || []).filter(function (pr) {
+    var refs = [pr.producto_1, pr.producto_2, pr.producto_1_id, pr.producto_2_id];
+    var vistos = 0, ok = 0;
+    for (var j = 0; j < refs.length; j++) {
+      if (refs[j] === undefined || refs[j] === null || refs[j] === "") continue;
+      vistos++;
+      if (idsOk[String(refs[j])]) ok++;
+    }
+    if (!vistos) return true;
+    return ok > 0 && ok === vistos;
+  });
+  return { productos: productos, promos: promos };
+}
+
 async function handleConversational(from, userText, data) {
   if (!rateAllowed(from)) {
     return { msg: "Recibi muchos mensajes seguidos 😅 Para no marearte, seguimos en un rato o te paso con una persona: escribi *menu*." };
@@ -613,8 +641,9 @@ async function handleConversational(from, userText, data) {
     return { msg: "Estoy teniendo un problema tecnico para consultar el catalogo 😅 Te muestro las opciones mientras tanto.\n\n" + MAIN_MENU };
   }
 
-  var productos = catalog.productos || [];
-  var promos = catalog.promos || [];
+  var catalogoFiltrado = filtrarCatalogo(catalog);
+  var productos = catalogoFiltrado.productos;
+  var promos = catalogoFiltrado.promos;
   var rawNorm = normTxt(userText);
   var toksArr = toks(userText);
 
@@ -701,7 +730,7 @@ async function handleConversational(from, userText, data) {
   }
 
   userStates.set(from, { state: "CONV", data: data });
-  return { msg: "No encontre ese producto en el catalogo 😅 Decime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones." };
+  return { msg: "No encontre ese producto 😅 Trabajamos con *Soul*, *Ezviz* y *Hikvision*.\n\nDecime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones." };
 }
 
 

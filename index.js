@@ -559,7 +559,71 @@ async function handleConversational(from, userText, data) {
   return { msg: "No encontre ese producto en el catalogo 😅 Decime el modelo exacto (por ej. *EVO400* o *S600*) o escribi *menu* para ver las opciones." };
 }
 
+
+// ============ LEADS DE INSTAGRAM + SEGUIMIENTO ============
+var SEGUIMIENTO_API = "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/SeguimientoLead";
+var igPending = new Set();
+
+function authHeaders() {
+  var h = { "Content-Type": "application/json" };
+  if (process.env.BASE44_PAT) h["Authorization"] = "Bearer " + process.env.BASE44_PAT;
+  return h;
+}
+
+async function crearSeguimiento(phone, mensaje) {
+  try {
+    await fetch(SEGUIMIENTO_API, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        telefono: phone,
+        origen: "instagram",
+        estado: "pendiente",
+        fecha_lead: new Date().toISOString(),
+        mensaje_inicial: mensaje
+      })
+    });
+    igPending.add(phone);
+    console.log("Seguimiento creado para " + phone);
+  } catch (err) {
+    console.error("crearSeguimiento:", err.message);
+  }
+}
+
+async function cancelarSeguimiento(phone) {
+  try {
+    var res = await fetch(SEGUIMIENTO_API + "?estado=pendiente&limit=100", { headers: authHeaders() });
+    var data = await res.json();
+    var arr = Array.isArray(data) ? data : (data.items || []);
+    for (var i = 0; i < arr.length; i++) {
+      if (String(arr[i].telefono) !== String(phone)) continue;
+      await fetch(SEGUIMIENTO_API + "/" + arr[i].id, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ estado: "cancelado" })
+      });
+      console.log("Seguimiento cancelado para " + phone);
+    }
+  } catch (err) {
+    console.error("cancelarSeguimiento:", err.message);
+  }
+}
+
+function isInstagramLead(t) {
+  var n = normTxt(t);
+  if (n.indexOf("productos y combos") >= 0) return true;
+  var pide = n.indexOf("quiero") >= 0 || n.indexOf("necesito") >= 0 || n.indexOf("queria") >= 0 || n.indexOf("quisiera") >= 0;
+  var info = n.indexOf("info") >= 0 || n.indexOf("informacion") >= 0;
+  var prod = n.indexOf("producto") >= 0 || n.indexOf("combo") >= 0;
+  return pide && info && prod;
+}
+
+var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *EVO400* o *S600*) y te paso precio y disponibilidad al toque.';
+
+var IG_FOLLOWUP = '¡Hola de nuevo! 👋 Si querés saber más sobre nuestros *Smart Watches*, *Auriculares* o *accesorios*, no dudes en consultarnos *precio y disponibilidad*. Quedamos a disposición. ¡Saludos!';
+
 // ============ STATE DEFINITIONS ============
+
 
 
 var STATES = {
@@ -868,6 +932,18 @@ async function sendWhatsAppVideo(to, url, caption) {
 async function processMessage(from, userText) {
   var text = userText.toLowerCase().trim();
   var stateObj = userStates.get(from) || { state: "START", data: {} };
+
+  // lead que llega desde una publicidad de Instagram
+  if (isInstagramLead(userText)) {
+    userStates.set(from, { state: "CONV", data: { origen: "instagram" } });
+    crearSeguimiento(from, userText);
+    return { msg: IG_WELCOME };
+  }
+  // si estaba pendiente de seguimiento y respondio, se cancela
+  if (igPending.has(from)) {
+    cancelarSeguimiento(from);
+    igPending.delete(from);
+  }
   var currentState = stateObj.state;
   var data = stateObj.data || {};
   var state = STATES[currentState];

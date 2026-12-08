@@ -1481,7 +1481,12 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "rawlog-2";
+var BUILD_TAG = "rawlog-3";
+var mensajesEntrantes = [];
+
+app.get("/recent", function (req, res) {
+  res.json({ build: BUILD_TAG, total: mensajesEntrantes.length, mensajes: mensajesEntrantes.slice(-25).reverse() });
+});
 
 app.get("/debug-write", async function (req, res) {
   try {
@@ -1527,6 +1532,8 @@ app.post("/webhook", async function(req, res) {
     // se registra todo lo que entra, sea texto o no (sirve para codigos de verificacion)
     var crudo = userText || ("[" + msgType + "] " + JSON.stringify(message).slice(0, 600));
     console.log("Mensaje de " + from + " (" + msgType + "): " + crudo);
+    mensajesEntrantes.push({ at: new Date().toISOString(), from: from, tipo: msgType, texto: crudo });
+    if (mensajesEntrantes.length > 50) mensajesEntrantes.shift();
     guardarMensajeCrudo(from, crudo);
     if (msgType !== "text") {
       console.log("Tipo ignorado: " + msgType);

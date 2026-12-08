@@ -1547,7 +1547,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "seg-adm-2";
+var BUILD_TAG = "seg-adm-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1566,6 +1566,26 @@ app.get("/probe", async function (req, res) {
   await test("adm_item", ADM_REST + "ItemBase?limit=1");
   await test("cesy_log", "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/ConversationLog?limit=1");
   out.largo_token = t.length;
+  res.json(out);
+});
+
+app.get("/test-patch", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var d = await leerSeguimientos();
+  var out = { id: d.id };
+  if (!d.id) return res.json(out);
+  async function intento(nombre, method) {
+    try {
+      var r = await fetch(KV_API + "/" + d.id, {
+        method: method,
+        headers: authHeaders(),
+        body: JSON.stringify({ clave: KV_CLAVE, valor: JSON.stringify(d.lista) })
+      });
+      out[nombre] = { status: r.status, body: (await r.text()).slice(0, 200) };
+    } catch (e) { out[nombre] = "err " + e.message; }
+  }
+  await intento("patch", "PATCH");
+  await intento("put", "PUT");
   res.json(out);
 });
 

@@ -386,7 +386,7 @@ function money(n) {
   return "$" + out;
 }
 
-var BLOCKED_TOPICS = ["costo","costos","margen","margenes","proveedor","proveedores","ganancia","ganancias","comision","mayorista","mayoristas","facturacion","facturan","abonado","abonados","deuda","deudas","sueldo","sueldos","empleado","empleados","legajo","base de datos","contraseña","password","token","api key","servidor","servidores","ip ","cuit de","cuanto pagas","cuanto les cuesta","cuanto sale a ustedes","precio de costo","ganan","ganamos","ganas","sacan por","a cuanto lo compran","cuanto lo compran","comisionan"];
+var BLOCKED_TOPICS = ["costo","costos","margen","margenes","proveedor","proveedores","ganancia","ganancias","comision","mayorista","mayoristas","cuanto facturan","cuanto factura","cuanto facturo","facturacion anual","cuanto venden","ventas anuales","abonado","abonados","deuda","deudas","sueldo","sueldos","empleado","empleados","legajo","base de datos","contraseña","password","token","api key","servidor","servidores","ip ","cuit de","cuanto pagas","cuanto les cuesta","cuanto sale a ustedes","precio de costo","ganan","ganamos","ganas","sacan por","a cuanto lo compran","cuanto lo compran","comisionan"];
 
 function isBlocked(text) {
   var n = normTxt(text);
@@ -482,6 +482,16 @@ var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del eq
 var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
 
 var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
+
+var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
+
+function esConsultaFactura(t) {
+  var n = normTxt(t);
+  for (var i = 0; i < TERMINOS_FACTURA.length; i++) {
+    if (n.indexOf(TERMINOS_FACTURA[i]) >= 0) return true;
+  }
+  return false;
+}
 
 function esIntencionCompra(t) {
   var n = normTxt(t);
@@ -588,6 +598,13 @@ async function handleConversational(from, userText, data) {
       return { msg: NO_THANKS_CLOSE };
     }
     data.handoffOffered = false;
+  }
+
+  // consultas de facturacion: se responden con los tipos de factura
+  if (esConsultaFactura(userText)) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: 'Si, hacemos factura *A* y *B* 😊\n\nSi necesitas un tipo en particular para tu compra, avisame y lo coordinamos con el equipo.' };
   }
 
   var catalog = await fetchCatalog();

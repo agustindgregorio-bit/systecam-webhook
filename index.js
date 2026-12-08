@@ -107,21 +107,25 @@ var LOG_API = "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/Con
 
 // Guarda el mensaje crudo que entra al bot (sirve para leer codigos de verificacion de Instagram, etc.)
 function guardarMensajeCrudo(phone, texto) {
-  try {
-    fetch(LOG_API, {
-      method: "POST",
-      headers: botHeaders(),
-      body: JSON.stringify({
-        telefono: phone,
-        mensaje_cliente: texto,
-        respuesta_bot: "",
-        estado: "RAW_IN",
-        fecha_hora: new Date().toISOString()
-      })
-    }).catch(function (err) { console.error("guardarMensajeCrudo:", err.message); });
-  } catch (err) {
-    console.error("guardarMensajeCrudo:", err.message);
-  }
+  (async function () {
+    try {
+      var r = await fetch(ADM_REST + "ConfiguracionSistema?limit=200", { headers: authHeaders() });
+      var j = await r.json();
+      var arr = Array.isArray(j) ? j : (j.items || []);
+      var row = null;
+      for (var i = 0; i < arr.length; i++) { if (arr[i].clave === "registro_mensajes") row = arr[i]; }
+      var lista = [];
+      if (row) { try { lista = JSON.parse(row.valor || "[]"); } catch (e) { lista = []; } }
+      lista.push({ t: new Date().toISOString(), telefono: phone, texto: String(texto || "").slice(0, 500) });
+      lista = lista.slice(-60);
+      var cuerpo = JSON.stringify({ clave: "registro_mensajes", valor: JSON.stringify(lista) });
+      if (row) {
+        await fetch(ADM_REST + "ConfiguracionSistema/" + row.id, { method: "PATCH", headers: authHeaders(), body: cuerpo });
+      } else {
+        await fetch(ADM_REST + "ConfiguracionSistema", { method: "POST", headers: authHeaders(), body: cuerpo });
+      }
+    } catch (e) { console.error("guardarMensajeCrudo:", e.message); }
+  })();
 }
 
 function logConversation(phone, userText, botResponse, state, clientName) {
@@ -834,9 +838,14 @@ async function handleConversational(from, userText, data) {
 }
 
 
-// ============ LEADS DE INSTAGRAM + SEGUIMIENTO ============
-var SEGUIMIENTO_API = "https://base44.app/api/apps/6a62196e2adcb0256123773e/entities/SeguimientoLead";
+// ============ LEADS DE INSTAGRAM + SEGUIMIENTO (guardados en ADM) ============
 var igPending = new Set();
+var KV_API = ADM_REST + "ConfiguracionSistema";
+var KV_CLAVE = "seguimientos_ig";
+var SEG_MINUTOS = 30;
+var SEG_LIMITE = 360;
+var CRON_KEY = "cesy-cron-2026";
+var MSG_SEGUIMIENTO = "¡Hola de nuevo! 👋 Si querés saber más sobre nuestros *Smart Watches*, *Auriculares* o *accesorios*, no dudes en consultarnos *precio y disponibilidad*. Quedamos a disposición. ¡Saludos!";
 
 function authHeaders() {
   var h = { "Content-Type": "application/json" };
@@ -844,27 +853,55 @@ function authHeaders() {
   return h;
 }
 
-// las tablas del bot viven en la app Cesy, que necesita su propio token
-function botHeaders() {
-  var h = { "Content-Type": "application/json" };
-  var t = process.env.CESY_PAT || process.env.BASE44_PAT;
-  if (t) h["Authorization"] = "Bearer " + t;
-  return h;
+async function leerSeguimientos() {
+  try {
+    var r = await fetch(KV_API + "?limit=200", { headers: authHeaders() });
+    var j = await r.json();
+    var arr = Array.isArray(j) ? j : (j.items || []);
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].clave === KV_CLAVE) {
+        var lista = [];
+        try { lista = JSON.parse(arr[i].valor || "[]"); } catch (e) { lista = []; }
+        return { id: arr[i].id, lista: lista };
+      }
+    }
+    return { id: null, lista: [] };
+  } catch (e) {
+    console.error("leerSeguimientos:", e.message);
+    return { id: null, lista: [] };
+  }
+}
+
+async function guardarSeguimientos(id, lista) {
+  try {
+    var cuerpo = JSON.stringify({ clave: KV_CLAVE, valor: JSON.stringify(lista.slice(-200)) });
+    if (id) {
+      await fetch(KV_API + "/" + id, { method: "PATCH", headers: authHeaders(), body: cuerpo });
+    } else {
+      await fetch(KV_API, { method: "POST", headers: authHeaders(), body: cuerpo });
+    }
+  } catch (e) {
+    console.error("guardarSeguimientos:", e.message);
+  }
 }
 
 async function crearSeguimiento(phone, mensaje, origen) {
   try {
-    await fetch(SEGUIMIENTO_API, {
-      method: "POST",
-      headers: botHeaders(),
-      body: JSON.stringify({
-        telefono: phone,
-        origen: origen || "instagram",
-        estado: "pendiente",
-        fecha_lead: new Date().toISOString(),
-        mensaje_inicial: mensaje
-      })
+    var d = await leerSeguimientos();
+    for (var i = 0; i < d.lista.length; i++) {
+      if (String(d.lista[i].telefono) === String(phone) && d.lista[i].estado === "pendiente") {
+        igPending.add(phone);
+        return;
+      }
+    }
+    d.lista.push({
+      telefono: String(phone),
+      origen: origen || "instagram",
+      estado: "pendiente",
+      fecha_lead: new Date().toISOString(),
+      mensaje_inicial: String(mensaje || "").slice(0, 300)
     });
+    await guardarSeguimientos(d.id, d.lista);
     igPending.add(phone);
     console.log("Seguimiento creado para " + phone);
   } catch (err) {
@@ -874,20 +911,41 @@ async function crearSeguimiento(phone, mensaje, origen) {
 
 async function cancelarSeguimiento(phone) {
   try {
-    var res = await fetch(SEGUIMIENTO_API + "?estado=pendiente&limit=100", { headers: botHeaders() });
-    var data = await res.json();
-    var arr = Array.isArray(data) ? data : (data.items || []);
-    for (var i = 0; i < arr.length; i++) {
-      if (String(arr[i].telefono) !== String(phone)) continue;
-      await fetch(SEGUIMIENTO_API + "/" + arr[i].id, {
-        method: "PATCH",
-        headers: botHeaders(),
-        body: JSON.stringify({ estado: "cancelado" })
-      });
+    var d = await leerSeguimientos();
+    var cambios = 0;
+    for (var i = 0; i < d.lista.length; i++) {
+      if (String(d.lista[i].telefono) === String(phone) && d.lista[i].estado === "pendiente") {
+        d.lista[i].estado = "cancelado";
+        d.lista[i].nota = "respondio el cliente";
+        cambios++;
+      }
+    }
+    if (cambios) {
+      await guardarSeguimientos(d.id, d.lista);
       console.log("Seguimiento cancelado para " + phone);
     }
   } catch (err) {
     console.error("cancelarSeguimiento:", err.message);
+  }
+}
+
+async function enviarSeguimientoWA(telefono) {
+  try {
+    var res = await fetch("https://graph.facebook.com/v19.0/" + PHONE_NUMBER_ID + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + META_TOKEN },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: telefono,
+        type: "text",
+        text: { body: MSG_SEGUIMIENTO }
+      })
+    });
+    var data = await res.json();
+    var ok = res.ok && !data.error;
+    return { ok: ok, error: ok ? null : JSON.stringify(data).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, error: e.message };
   }
 }
 
@@ -1489,7 +1547,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "probe-kv-1";
+var BUILD_TAG = "seg-adm-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1511,55 +1569,55 @@ app.get("/probe", async function (req, res) {
   res.json(out);
 });
 
-app.get("/probe-adm", async function (req, res) {
-  var out = {};
-  var t = process.env.BASE44_PAT || process.env.CESY_PAT;
-  var base = "https://base44.app/api/apps/" + ADM_APP_ID;
-  var schema = {
-    type: "object",
-    properties: {
-      telefono: { type: "string" },
-      origen: { type: "string" },
-      estado: { type: "string" },
-      fecha_lead: { type: "string" },
-      fecha_envio: { type: "string" },
-      mensaje_inicial: { type: "string" },
-      nota: { type: "string" }
-    }
-  };
-  async function intento(nombre, method, url, body) {
-    try {
-      var r = await fetch(url, {
-        method: method,
-        headers: { "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + t },
-        body: body ? JSON.stringify(body) : undefined
-      });
-      var txt = await r.text();
-      out[nombre] = { status: r.status, body: txt.slice(0, 300) };
-    } catch (e) { out[nombre] = "err: " + e.message; }
-  }
-  await intento("post_kv", "POST", base + "/entities/ConfiguracionSistema", { clave: "seguimientos_ig_test", valor: "[]" });
-  await intento("get_kv", "GET", base + "/entities/ConfiguracionSistema?limit=5", null);
-  res.json(out);
+app.get("/test-lead", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var tel = String(req.query.tel || "");
+  var min = parseInt(req.query.min || "31", 10);
+  if (!tel) return res.status(400).json({ error: "falta tel" });
+  var d = await leerSeguimientos();
+  d.lista.push({
+    telefono: tel,
+    origen: "prueba",
+    estado: "pendiente",
+    fecha_lead: new Date(Date.now() - min * 60000).toISOString(),
+    mensaje_inicial: "lead de prueba"
+  });
+  await guardarSeguimientos(d.id, d.lista);
+  res.json({ ok: true, total: d.lista.length });
 });
 
-app.get("/debug-write", async function (req, res) {
-  try {
-    var esLead = String(req.query.lead || "") === "1";
-    var url = esLead ? SEGUIMIENTO_API : LOG_API;
-    var cuerpo = esLead
-      ? { telefono: "5490000000009", origen: "prueba", estado: "cancelado", fecha_lead: new Date().toISOString(), mensaje_inicial: "prueba de escritura" }
-      : { telefono: "DEBUG", mensaje_cliente: "prueba de escritura", respuesta_bot: "", estado: "DEBUG_WRITE", fecha_hora: new Date().toISOString() };
-    var r = await fetch(url, {
-      method: "POST",
-      headers: botHeaders(),
-      body: JSON.stringify(cuerpo)
-    });
-    var txt = await r.text();
-    res.json({ status: r.status, body: txt.slice(0, 400), tiene_pat: !!process.env.BASE44_PAT, tiene_cesy: !!process.env.CESY_PAT });
-  } catch (e) {
-    res.json({ error: e.message });
+app.get("/cron", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var dry = String(req.query.dry || "") === "1";
+  var d = await leerSeguimientos();
+  var ahora = Date.now();
+  var hechos = [];
+  for (var i = 0; i < d.lista.length; i++) {
+    var l = d.lista[i];
+    if (l.estado !== "pendiente") continue;
+    var min = Math.floor((ahora - new Date(l.fecha_lead).getTime()) / 60000);
+    if (min < SEG_MINUTOS) continue;
+    if (min > SEG_LIMITE) {
+      if (!dry) l.estado = "vencido";
+      hechos.push({ telefono: l.telefono, minutos: min, accion: "vencido" });
+      continue;
+    }
+    if (dry) {
+      hechos.push({ telefono: l.telefono, minutos: min, accion: "enviaria" });
+      continue;
+    }
+    var envio = await enviarSeguimientoWA(l.telefono);
+    if (envio.ok) {
+      l.estado = "enviado";
+      l.fecha_envio = new Date().toISOString();
+      hechos.push({ telefono: l.telefono, minutos: min, accion: "enviado" });
+    } else {
+      l.nota = "error de envio: " + (envio.error || "desconocido");
+      hechos.push({ telefono: l.telefono, minutos: min, accion: "error", error: envio.error });
+    }
   }
+  if (!dry) await guardarSeguimientos(d.id, d.lista);
+  res.json({ ok: true, dry: dry, total: d.lista.length, hechos: hechos });
 });
 
 app.get("/version", function (req, res) {

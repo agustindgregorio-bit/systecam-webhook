@@ -502,11 +502,11 @@ function esConsultaEnvio(t) {
 }
 
 // ============ DERIVACION A UNA PERSONA ============
-var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\na. ✅ Sí, que me contacten\n\nb. 👋 No, gracias';
+var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\n1. ✅ Sí, que me contacten\n\n2. 👋 No, gracias';
 
 var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
 
-var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
+var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero comprar", "lo quiero comprar", "la quiero comprar", "quiero llevarlo", "quiero llevarla", "me lo quedo", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
 
 var TIENDA_URL = "https://systecam.mitiendanube.com";
 var TIENDA_COMBOS = "https://systecam.mitiendanube.com/search/?q=combos";
@@ -694,15 +694,36 @@ async function handleConversational(from, userText, data) {
     return { msg: BLOCKED_REPLY };
   }
 
+  // respuesta al cierre de compra ofrecido (1 tienda / 2 persona)
+  if (data.compraOfrecida) {
+    var rc = normTxt(userText).trim();
+    if (/^(1|tienda|tienda online|online|por la tienda|la tienda|web|pagina|pagina web|link)$/.test(rc)) {
+      data.compraOfrecida = false;
+      userStates.set(from, { state: "CONV", data: data });
+      return { msg: '¡Perfecto! 🛒 Aca podes ver los combos publicados:\n' + TIENDA_COMBOS + '\n\nY el catalogo completo:\n' + TIENDA_URL + '\n\nSi algo no aparece o queres pagar con *Mercado Pago*, escribime y te paso con una persona del equipo.' };
+    }
+    if (/^(2|persona|una persona|equipo|que me escriba|que me contacten|whatsapp|llamada)$/.test(rc)) {
+      data.compraOfrecida = false;
+      await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
+      userStates.set(from, { state: "END_NO_THANKS", data: {} });
+      return { msg: HANDOFF_DONE };
+    }
+    // respuesta ambigua (por ej. una letra suelta): se vuelve a preguntar con numeros
+    if (/^[a-h]$/.test(rc)) {
+      return { msg: 'Para seguir, decime *1* (comprar por la tienda online) o *2* (que te escriba una persona del equipo) 😊' };
+    }
+    data.compraOfrecida = false;
+  }
+
   // respuesta al ofrecimiento de derivacion
   if (data.handoffOffered) {
     var r = normTxt(userText).trim();
-    if (/^(a|si|sí|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
+    if (/^(1|a|si|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
       await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: HANDOFF_DONE };
     }
-    if (/^(b|no|no gracias|nop|nope)$/.test(r)) {
+    if (/^(2|b|no|no gracias|nop|nope)$/.test(r)) {
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: NO_THANKS_CLOSE };
     }
@@ -719,11 +740,13 @@ async function handleConversational(from, userText, data) {
   // intencion fuerte de compra: se deriva al equipo con el producto
   if (esIntencionCompra(userText)) {
     await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
-    var cierre = '¡Genial! 🎉 Podes finalizar la compra';
-    if (data.ultimoProducto) cierre += ' del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
-    cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
+    var cierre = '¡Genial! 🎉';
+    if (data.ultimoProducto) cierre += ' Para cerrar la compra del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
+    cierre += ' decime como preferis seguir:\n\n1. 🛒 *Comprar por la tienda online* (la terminas vos ahora mismo)\n\n2. 💬 *Que te escriba una persona del equipo* (pagas con Mercado Pago)';
     data.handoffOffered = false;
-    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    data.compraOfrecida = true;
+    opcionesPorNumero.delete(String(from));
+    userStates.set(from, { state: "CONV", data: data });
     return { msg: cierre };
   }
 
@@ -880,6 +903,7 @@ async function handleConversational(from, userText, data) {
   if (!pareceConsultaProducto(userText)) {
     data.handoffOffered = true;
     data.ultimaConsulta = userText;
+    opcionesPorNumero.delete(String(from));
     userStates.set(from, { state: "CONV", data: data });
     return { msg: HANDOFF_OFFER };
   }
@@ -1357,8 +1381,12 @@ async function processMessage(from, userText) {
   var data = stateObj.data || {};
   var state = STATES[currentState];
 
-  // END state - only respond to greetings
+  // END state - only respond to greetings o al pedido de menu
   if (state && state.isEnd) {
+    if (text === "menu" || text === "menú" || text === "opciones" || text === "menu principal" || text === "menú principal") {
+      userStates.set(from, { state: "START", data: {} });
+      return { msg: MAIN_MENU };
+    }
     if (text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
       userStates.set(from, { state: "CONV", data: {} });
       return { msg: WELCOME_MSG };
@@ -1379,8 +1407,9 @@ async function processMessage(from, userText) {
     return { msg: MAIN_MENU };
   }
 
-  // en modo conversacional una letra suelta es una opcion del menu
-  if (currentState === "CONV" && /^[a-h]$/.test(text)) {
+  // en modo conversacional una letra suelta es una opcion del menu,
+  // salvo que haya una oferta pendiente (derivacion o cierre de compra)
+  if (currentState === "CONV" && /^[a-h]$/.test(text) && !data.handoffOffered && !data.compraOfrecida) {
     userStates.set(from, { state: "START", data: {} });
     currentState = "START";
     state = STATES.START;
@@ -1598,7 +1627,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "opciones-num-1";
+var BUILD_TAG = "compra-numerada-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

@@ -483,6 +483,18 @@ var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a 
 
 var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
 
+var TIENDA_URL = "https://systecam.mitiendanube.com";
+var TIENDA_COMBOS = "https://systecam.mitiendanube.com/search/?q=combos";
+
+function esConsultaTienda(t) {
+  var n = normTxt(t);
+  var claves = ["tienda nube", "tiendanube", "tienda online", "tienda", "pagina web", "pagina", "por internet", "online", "comprar por la web"];
+  for (var i = 0; i < claves.length; i++) {
+    if (n.indexOf(claves[i]) >= 0) return true;
+  }
+  return false;
+}
+
 var TERMINOS_COMBO = ["combo", "combos", "promo", "promos", "promocion", "promociones", "oferta", "ofertas", "pack", "packs"];
 
 function esConsultaComboGenerica(t) {
@@ -513,7 +525,7 @@ function respuestaCombos(promos) {
     return 'Ahora mismo no tengo combos publicados 😅 Pero si queres te paso precio de Smart Watches, Auriculares o Camaras WiFi: decime cual te interesa.';
   }
   var lineas = lineasPromos(promos.slice(0, 6));
-  return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nQueres alguno en especial? Decime marca y modelo de al menos un producto del combo (por ej. *EVO400* o *CS-H1c*) y te paso el detalle completo.';
+  return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nQueres alguno en especial? Decime marca y modelo de al menos un producto del combo (por ej. *EVO400* o *CS-H1c*) y te paso el detalle completo.\n\n🛒 Tambien podes verlos en la tienda: ' + TIENDA_COMBOS;
 }
 
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
@@ -668,6 +680,17 @@ async function handleConversational(from, userText, data) {
     return { msg: 'Si, hacemos factura *A* y *B* 😊\n\nSi necesitas un tipo en particular para tu compra, avisame y lo coordinamos con el equipo.' };
   }
 
+  // intencion fuerte de compra: se deriva al equipo con el producto
+  if (esIntencionCompra(userText)) {
+    await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
+    var cierre = '¡Genial! 🎉 Podes finalizar la compra';
+    if (data.ultimoProducto) cierre += ' del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
+    cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
+    data.handoffOffered = false;
+    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    return { msg: cierre };
+  }
+
   var catalog = await fetchCatalog();
   if (!catalog) {
     userStates.set(from, { state: "START", data: {} });
@@ -745,22 +768,18 @@ async function handleConversational(from, userText, data) {
     return { msg: msgProducto };
   }
 
-  // intencion fuerte de compra: se deriva al equipo con el producto
-  if (esIntencionCompra(userText)) {
-    await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
-    var cierre = '¡Genial! 🎉 Te paso con una persona del equipo para coordinar el pago y el envío';
-    if (data.ultimoProducto) cierre += ' de *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
-    cierre += '. Te van a escribir a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
-    data.handoffOffered = false;
-    userStates.set(from, { state: "END_NO_THANKS", data: {} });
-    return { msg: cierre };
-  }
-
   // pidieron "combos" o "promos" sin especificar cual: se listan los publicados
   if (esConsultaComboGenerica(userText)) {
     data.noMatch = 0;
     userStates.set(from, { state: "CONV", data: data });
     return { msg: respuestaCombos(promos) };
+  }
+
+  // consultas por la tienda online
+  if (esConsultaTienda(userText)) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: '¡Si! Tenemos tienda online 😊\n\n🛒 Combos publicados:\n' + TIENDA_COMBOS + '\n\n🛍️ Todos los productos:\n' + TIENDA_URL + '\n\nTambien podes comprarnos por WhatsApp y pagar con *Mercado Pago*. Queres que te pase con una persona del equipo?' };
   }
 
   // consultas de envio: se responden con las opciones de despacho
@@ -790,7 +809,7 @@ async function handleConversational(from, userText, data) {
   }
 
   userStates.set(from, { state: "CONV", data: data });
-  return { msg: "No encontre ese producto 😅 Trabajamos con *Soul*, *Ezviz* y *Hikvision*.\n\nDecime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones." };
+  return { msg: "No encontre ese producto 😅 Trabajamos con *Soul*, *Ezviz* y *Hikvision*.\n\nDecime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones.\n\n🛍️ Tambien podes ver todo el catalogo en nuestra tienda: " + TIENDA_URL };
 }
 
 

@@ -647,6 +647,18 @@ function isInstagramLead(t) {
 
 var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *EVO400* o *S600*) y te paso precio y disponibilidad enseguida.';
 
+var FAREWELL_MSG = '¡Muchas gracias por contactarnos! 🙌 Estamos para lo que precises: cámaras de seguridad WiFi o cableadas, equipamiento para redes, accesorios para celulares, auriculares, relojes y aro LED. ¡Te esperamos! 😊';
+
+function esDespedida(t) {
+  var n = normTxt(t).trim();
+  if (!n) return false;
+  var patrones = ["chau", "chao", "adios", "bye", "hasta luego", "hasta pronto", "hasta manana", "nos vemos", "me despido", "me voy", "hasta la proxima"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
 var IG_FOLLOWUP = '¡Hola de nuevo! 👋 Si querés saber más sobre nuestros *Smart Watches*, *Auriculares* o *accesorios*, no dudes en consultarnos *precio y disponibilidad*. Quedamos a disposición. ¡Saludos!';
 
 // ============ STATE DEFINITIONS ============
@@ -959,6 +971,12 @@ async function sendWhatsAppVideo(to, url, caption) {
 async function processMessage(from, userText) {
   var text = userText.toLowerCase().trim();
   var stateObj = userStates.get(from) || { state: "START", data: {} };
+
+  // despedida del cliente: cerramos con un mensaje calido
+  if (esDespedida(userText)) {
+    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    return { msg: FAREWELL_MSG };
+  }
 
   // lead que llega desde una publicidad de Instagram
   if (isInstagramLead(userText)) {

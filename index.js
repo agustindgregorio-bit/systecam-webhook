@@ -566,6 +566,23 @@ function respuestaCombos(promos, from) {
 
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
 
+var TERMINOS_PAGO = ["medio de pago", "medios de pago", "forma de pago", "formas de pago", "metodo de pago", "metodos de pago", "opciones de pago", "como pago", "como se paga", "como puedo pagar", "como puedo abonar", "donde pago", "que pagos aceptan", "pagos aceptan", "aceptan pago", "aceptan tarjeta", "tarjeta", "tarjetas", "cuotas", "cuotas sin interes", "debito", "credito", "efectivo", "transferencia", "mercado pago", "mercadopago", "link de pago", "pago seguro", "sena"];
+
+var PAGO_MSG = 'Sobre medios de pago: aceptamos *Mercado Pago* y también podés pagar directo en la tienda online 🛒. Si necesitás otra forma (transferencia, cuotas o factura A/B), te la confirma una persona del equipo.\n\n¿Cómo preferís seguir?\n\n1. 🛒 *Comprar por la tienda online* (te paso el link al toque)\n\n2. 💬 *Que te escriba una persona del equipo*';
+
+function esConsultaPago(t) {
+  var n = normTxt(t);
+  for (var i = 0; i < TERMINOS_PAGO.length; i++) {
+    var term = TERMINOS_PAGO[i];
+    if (term.indexOf(" ") >= 0) {
+      if (n.indexOf(term) >= 0) return true;
+    } else if (new RegExp("(^|[^a-z0-9])" + term + "([^a-z0-9]|$)").test(n)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function esConsultaFactura(t) {
   var n = normTxt(t);
   for (var i = 0; i < TERMINOS_FACTURA.length; i++) {
@@ -735,6 +752,15 @@ async function handleConversational(from, userText, data) {
     data.noMatch = 0;
     userStates.set(from, { state: "CONV", data: data });
     return { msg: 'Si, hacemos factura *A* y *B* 😊\n\nSi necesitas un tipo en particular para tu compra, avisame y lo coordinamos con el equipo.' };
+  }
+
+  // consultas por medios de pago: mismas dos opciones (tienda online o persona)
+  if (esConsultaPago(userText)) {
+    data.compraOfrecida = true;
+    data.ultimaConsulta = userText;
+    opcionesPorNumero.delete(String(from));
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: PAGO_MSG };
   }
 
   // intencion fuerte de compra: se deriva al equipo con el producto
@@ -1627,7 +1653,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "compra-numerada-2";
+var BUILD_TAG = "pagos-numerados-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

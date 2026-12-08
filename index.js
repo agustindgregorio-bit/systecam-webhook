@@ -421,7 +421,16 @@ function rateAllowed(from) {
 function scoreProduct(p, toksArr, rawNorm) {
   var s = 0;
   var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "");
-  if (mod.length >= 3 && rawNorm.replace(/[^a-z0-9]/g, "").indexOf(mod) >= 0) s += 100;
+  if (mod.length >= 3 && rawNorm.replace(/[^a-z0-9]/g, "").indexOf(mod) >= 0) {
+    s += 100;
+  } else if (mod.length >= 3) {
+    // el cliente suele escribir solo el modelo corto (ej. "h1c" de "CS-H1c")
+    for (var mi = 0; mi < toksArr.length; mi++) {
+      var mt = toksArr[mi];
+      var tieneDigito = /[0-9]/.test(mt);
+      if (mt.length >= 3 && (tieneDigito || mod.length <= 6) && mod.indexOf(mt) >= 0) { s += 90; break; }
+    }
+  }
   var marca = normTxt(p.marca || "");
   if (marca && toksArr.indexOf(marca) >= 0) s += 25;
   var dt = toks(p.descripcion || "");

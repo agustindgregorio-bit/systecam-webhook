@@ -121,7 +121,7 @@ function logConversation(phone, userText, botResponse, state, clientName) {
 
 // Send notification to Karen's WhatsApp directly
 var KAREN_PHONE = "5491134298519";
-var AGUSTIN_PHONE = "5491159841434";
+var AGUSTIN_PHONE = "5491167684802";
 var STAFF_PHONES = [KAREN_PHONE, AGUSTIN_PHONE];
 
 // In-memory log of recent client interactions for staff reports

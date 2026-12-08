@@ -285,10 +285,13 @@ async function restList(entity, limit) {
 }
 
 function publicPrice(it) {
+  // precio de lista = costo de compra (proveedor) + porcentaje de ganancia.
+  // pre_efect es el precio en efectivo (-10%), NO aplica al ecommerce: nunca se usa.
   var costo = it.proveedor;
   var pct = it.porcentaje;
-  if (typeof costo === "number" && typeof pct === "number" && costo > 0) return Math.round(costo * (1 + pct / 100));
-  if (typeof it.pre_efect === "number" && it.pre_efect > 0) return Math.round(it.pre_efect);
+  if (typeof costo === "number" && pct !== null && pct !== undefined && costo > 0) {
+    return Math.round(costo * (1 + Number(pct) / 100));
+  }
   return null;
 }
 

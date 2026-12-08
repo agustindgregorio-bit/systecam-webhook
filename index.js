@@ -258,7 +258,7 @@ function parseSelection(text, maxSlots) {
 
 
 // ============ MODO CONVERSACIONAL: PRODUCTOS ============
-var WELCOME_MSG = 'Hola! Como estas? Soy *Cesy*, la asistente virtual de *Systecam* 😊 En que puedo ayudarte?\n\nSi viste algun producto o promo en nuestras redes, contame cual te intereso (por ej. *EVO400*, *S600*) y te paso precio y stock enseguida.\n\nSi necesitas un presupuesto, un servicio tecnico o hablar con una persona, escribi *menu* y te muestro las opciones.';
+var WELCOME_MSG = 'Hola! Como estas? Soy *Cesy*, la asistente virtual de *Systecam* 😊 En que puedo ayudarte?\n\nSi viste algun producto o promo en nuestras redes, contame cual te intereso (por ej. *Smart Watch*, *Camara WiFi*) y te paso precio y stock enseguida.\n\nSi necesitas un presupuesto, un servicio tecnico o hablar con una persona, escribi *menu* y te muestro las opciones.';
 
 var catalogCache = { at: 0, data: null };
 var CATALOG_TTL = 5 * 60 * 1000;
@@ -684,7 +684,7 @@ async function handleConversational(from, userText, data) {
   }
 
   userStates.set(from, { state: "CONV", data: data });
-  return { msg: "No encontre ese producto en el catalogo 😅 Decime el modelo exacto (por ej. *EVO400* o *S600*) o escribi *menu* para ver las opciones." };
+  return { msg: "No encontre ese producto en el catalogo 😅 Decime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones." };
 }
 
 
@@ -698,14 +698,14 @@ function authHeaders() {
   return h;
 }
 
-async function crearSeguimiento(phone, mensaje) {
+async function crearSeguimiento(phone, mensaje, origen) {
   try {
     await fetch(SEGUIMIENTO_API, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
         telefono: phone,
-        origen: "instagram",
+        origen: origen || "instagram",
         estado: "pendiente",
         fecha_lead: new Date().toISOString(),
         mensaje_inicial: mensaje
@@ -746,7 +746,7 @@ function isInstagramLead(t) {
   return pide && info && prod;
 }
 
-var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *EVO400* o *S600*) y te paso precio y disponibilidad enseguida.';
+var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *Smart Watch*, *Cámara WiFi*) y te paso precio y disponibilidad enseguida.';
 
 var FAREWELL_MSG = '¡Muchas gracias por contactarnos! 🙌 Estamos para lo que precises: cámaras de seguridad WiFi o cableadas, equipamiento para redes, accesorios para celulares, auriculares, relojes y aro LED. ¡Te esperamos! 😊';
 
@@ -1106,6 +1106,7 @@ async function processMessage(from, userText) {
   // Greeting at START
   if (currentState === "START" && text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
     userStates.set(from, { state: "CONV", data: {} });
+    if (!igPending.has(from)) crearSeguimiento(from, userText, "whatsapp");
     return { msg: WELCOME_MSG };
   }
 

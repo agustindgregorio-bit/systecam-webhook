@@ -648,10 +648,70 @@ async function enviarPlantillaAviso(to, tel, consulta, producto) {
   }
 }
 
+var AVISOS_CLAVE = "avisos_grupo";
+var referralPorTelefono = new Map();
+
+async function leerAvisos() {
+  try {
+    var r = await fetch(ADM_REST + "ConfiguracionSistema?limit=200", { headers: authHeaders() });
+    var j = await r.json();
+    var arr = Array.isArray(j) ? j : (j.items || []);
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].clave === AVISOS_CLAVE) {
+        var lista = [];
+        try { lista = JSON.parse(arr[i].valor || "[]"); } catch (e) { lista = []; }
+        return { id: arr[i].id, lista: lista };
+      }
+    }
+    return { id: null, lista: [] };
+  } catch (e) {
+    console.error("leerAvisos:", e.message);
+    return { id: null, lista: [] };
+  }
+}
+
+async function guardarAvisos(id, lista) {
+  try {
+    var cuerpo = JSON.stringify({ clave: AVISOS_CLAVE, valor: JSON.stringify(lista.slice(-50)) });
+    if (id) {
+      await fetch(ADM_REST + "ConfiguracionSistema/" + id, { method: "PUT", headers: authHeaders(), body: cuerpo });
+    } else {
+      await fetch(ADM_REST + "ConfiguracionSistema", { method: "POST", headers: authHeaders(), body: cuerpo });
+    }
+  } catch (e) {
+    console.error("guardarAvisos:", e.message);
+  }
+}
+
+async function encolarAviso(texto) {
+  try {
+    var d = await leerAvisos();
+    d.lista.push({
+      id: String(Date.now()) + "-" + Math.floor(Math.random() * 1000),
+      texto: texto,
+      ts: new Date().toISOString(),
+      enviado: false
+    });
+    await guardarAvisos(d.id, d.lista);
+  } catch (e) {
+    console.error("encolarAviso:", e.message);
+  }
+}
+
 async function notificarEquipo(from, consulta, producto, quiereComprar) {
   var titulo = quiereComprar ? '🔥 *Quiere comprar*' : '📩 *Consulta para derivar*';
+  var publicacion = referralPorTelefono.get(String(from)) || "";
   var aviso = titulo + '\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
+  if (publicacion) aviso += '\n📣 Vino de la publicacion: ' + publicacion;
   if (producto) aviso += '\n🛒 Estaba viendo: ' + producto;
+
+  // aviso en texto simple para el grupo del equipo
+  var avisoGrupo = (quiereComprar ? 'QUIERE COMPRAR' : 'CONSULTA PARA DERIVAR') + '\n';
+  avisoGrupo += 'Telefono: ' + from + '\n';
+  avisoGrupo += 'Publicacion: ' + (publicacion || 'sin dato') + '\n';
+  avisoGrupo += 'Consulta: ' + (consulta || 'sin detalle') + '\n';
+  avisoGrupo += 'Producto: ' + (producto || 'no especificado');
+  await encolarAviso(avisoGrupo);
   for (var i = 0; i < STAFF_PHONES.length; i++) {
     var destino = STAFF_PHONES[i];
     try {
@@ -1657,7 +1717,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "avisos-3nums";
+var BUILD_TAG = "avisos-grupo-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -1694,6 +1754,18 @@ app.get("/test-lead", async function (req, res) {
   });
   await guardarSeguimientos(d.id, d.lista);
   res.json({ ok: true, total: d.lista.length });
+});
+
+app.get("/avisos", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var d = await leerAvisos();
+  if (String(req.query.marcar || "") === "1") {
+    for (var i = 0; i < d.lista.length; i++) d.lista[i].enviado = true;
+    await guardarAvisos(d.id, d.lista);
+    return res.json({ ok: true, marcados: d.lista.length });
+  }
+  var pend = d.lista.filter(function (a) { return !a.enviado; });
+  res.json({ ok: true, hay: pend.length > 0, cantidad: pend.length, pendientes: pend });
 });
 
 app.get("/cron", async function (req, res) {
@@ -1753,6 +1825,15 @@ app.post("/webhook", async function(req, res) {
     var userText = "";
     if (msgType === "text") {
       userText = (message.text && message.text.body) || "";
+    }
+    // referencia de la publicacion de Instagram/Facebook (cuando el cliente llega desde un anuncio)
+    if (message.referral) {
+      var ref = message.referral;
+      var etiqueta = ref.headline || ref.source_url || ref.source_id || ref.ads_context_data && ref.ads_context_data.ad_title || "";
+      if (etiqueta) {
+        referralPorTelefono.set(String(from), String(etiqueta).slice(0, 160));
+        console.log("Referral de " + from + ": " + etiqueta);
+      }
     }
     // se registra todo lo que entra, sea texto o no (sirve para codigos de verificacion)
     var crudo = userText || ("[" + msgType + "] " + JSON.stringify(message).slice(0, 600));

@@ -1456,6 +1456,90 @@ async function sendWhatsAppVideo(to, url, caption) {
 
 // ============ MESSAGE PROCESSING ============
 
+// ============ SYSTECAM SPORT (consultas que llegan por publicidad) ============
+var SPORT_LINK = "http://systecamsport.com/muestra";
+var SPORT_PDF = "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/f52ed92fd_75821fdc8_SYSTECAM_Sport_Propuesta_Comercial_2026.pdf";
+var sportAvisado = new Set();
+
+function esTemaSport(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var claves = ["sport", "cancha", "canchas", "futbol", "padel", "partido", "partidos", "grabacion", "grabaciones", "torneo", "jugadores", "tu club", "sistema de video"];
+  for (var i = 0; i < claves.length; i++) {
+    if (n.indexOf(claves[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function respuestasSport(texto) {
+  var n = normTxt(texto || "");
+  var out = [];
+  function tiene(claves) {
+    for (var i = 0; i < claves.length; i++) {
+      if (n.indexOf(claves[i]) >= 0) return true;
+    }
+    return false;
+  }
+  if (tiene(["instalar", "instalacion", "tardan", "tarda", "demora", "cuanto tarda", "cuantos dias"])) {
+    out.push("La instalación depende de la cantidad de canchas: con *4 canchas* estamos entre *uno y dos días*.");
+  }
+  if (tiene(["pago", "pagar", "cuota", "cuotas", "tarjeta", "efectivo", "descuento", "precio", "costo", "abono", "financiacion"])) {
+    out.push("Podés pagar con *tarjeta de crédito en 12 cuotas sin interés* (precio promocional) o en *efectivo con un 10% de descuento adicional*. El servicio se abona por *un año*.");
+  }
+  if (tiene(["app", "aplicacion", "play store", "app store", "iphone", "android", "descargar", "celular"])) {
+    out.push("La app está en *Google Play Store*. Para *iPhone* todavía no está en App Store, pero se accede desde el navegador del celular y funciona igual, con todas las funciones.");
+  }
+  if (tiene(["visita", "relevamiento", "presupuesto", "sin cargo", "sin costo", "predio", "vienen"])) {
+    out.push("Sí, vamos a tu predio, te asesoramos y armamos el proyecto *sin costo alguno*.");
+  }
+  if (tiene(["video", "videos", "nube", "7 dias", "siete dias", "guardan", "almacen"])) {
+    out.push("Los videos quedan en nuestra nube para ver online y descargar durante *7 días*.");
+  }
+  if (tiene(["recorte", "recortes", "editar", "ia", "inteligencia", "redes", "compartir", "jugada", "jugadas"])) {
+    out.push("Además, desde la app podés hacer *recortes de jugadas* y editarlas con *IA* para compartir en redes o grupos de WhatsApp.");
+  }
+  return out;
+}
+
+async function handleSport(from, userText, data) {
+  data = data || {};
+  var primero = !data.esSport;
+  data.esSport = true;
+  userStates.set(from, { state: "CONV", data: data });
+
+  var respuestas = respuestasSport(userText);
+  var msg = "";
+
+  if (primero) {
+    msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\n";
+    if (respuestas.length) msg += respuestas.join("\n\n") + "\n\n";
+    msg += "¿Tenés alguna otra duda del servicio o querés que te contacte alguien del staff?";
+  } else if (respuestas.length) {
+    msg = respuestas.join("\n\n") + "\n\n¿Te queda alguna otra duda o querés que te contacte alguien del staff?";
+  } else {
+    msg = "Te dejo de nuevo la página de muestra: " + SPORT_LINK + "\n\n¿Tenés alguna duda puntual del servicio o querés que te contacte alguien del staff?";
+  }
+
+  if (!sportAvisado.has(String(from))) {
+    sportAvisado.add(String(from));
+    var pub = referralPorTelefono.get(String(from)) || "";
+    var aviso = "CONSULTA SYSTECAM SPORT\n";
+    aviso += "Telefono: " + from + "\n";
+    aviso += "Publicacion: " + (pub || "sin dato") + "\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    aviso += "Se le enviaron el link de muestra y la propuesta comercial. Ofrecer atencion con personal del staff.";
+    await encolarAviso(aviso);
+  }
+
+  var salida = { msg: msg };
+  if (primero) {
+    salida.pdfUrl = SPORT_PDF;
+    salida.pdfName = "Systecam-Sport-Propuesta-Comercial.pdf";
+    salida.pdfCaption = "Propuesta Comercial - SYSTECAM Sport";
+  }
+  return salida;
+}
+
 async function processMessage(from, userText) {
   var text = userText.toLowerCase().trim();
   var stateObj = userStates.get(from) || { state: "START", data: {} };
@@ -1464,6 +1548,20 @@ async function processMessage(from, userText) {
   if (esDespedida(userText)) {
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: FAREWELL_MSG };
+  }
+
+  // consultas de Systecam Sport (por publicidad): flujo propio, sin catalogo de ADM
+  var refSport = referralPorTelefono.get(String(from)) || "";
+  var estadoActual = stateObj.state || "START";
+  var yaEsSport = !!(stateObj.data && stateObj.data.esSport);
+  var enEstadoSport = estadoActual.indexOf("SPORT") === 0;
+  var textoPlano = String(userText).trim().toLowerCase();
+  var letraDeMenu = /^[a-h]$/.test(textoPlano);
+  var pideMenu = /^(menu|menú|opciones|menu principal|menú principal)$/.test(textoPlano);
+  if (!letraDeMenu && !pideMenu && (yaEsSport || enEstadoSport || esTemaSport(userText) || esTemaSport(refSport))) {
+    if (estadoActual === "CONV" || estadoActual === "START" || enEstadoSport || yaEsSport) {
+      return await handleSport(from, userText, stateObj.data || {});
+    }
   }
 
   // lead que llega desde una publicidad de Instagram
@@ -1722,7 +1820,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "avisos-grupo-2";
+var BUILD_TAG = "sport-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

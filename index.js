@@ -712,6 +712,11 @@ async function notificarEquipo(from, consulta, producto, quiereComprar) {
   avisoGrupo += 'Consulta: ' + (consulta || 'sin detalle') + '\n';
   avisoGrupo += 'Producto: ' + (producto || 'no especificado');
   await encolarAviso(avisoGrupo);
+  // los avisos van al grupo del equipo (workflow "Avisos de consultas al grupo").
+  // Si algun dia hay que volver a mandarlos por WhatsApp a cada numero, poner esto en true.
+  var ENVIAR_TAMBIEN_A_NUMEROS = false;
+  if (!ENVIAR_TAMBIEN_A_NUMEROS) return;
+
   for (var i = 0; i < STAFF_PHONES.length; i++) {
     var destino = STAFF_PHONES[i];
     try {
@@ -1717,7 +1722,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "avisos-grupo-1";
+var BUILD_TAG = "avisos-grupo-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

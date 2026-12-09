@@ -995,17 +995,26 @@ async function handleConversational(from, userText, data) {
   }
 
   data.noMatch = (data.noMatch || 0) + 1;
-  if (data.noMatch >= 3) {
+
+  // dos consultas sin respuesta: no seguimos adivinando, se ofrece el cierre con opciones
+  if (data.noMatch >= 2) {
     data.noMatch = 0;
-    userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Creo que no estoy encontrando lo que buscas 😅 Te paso con una persona del equipo para que te ayude mejor: escribi *menu* y elegi *Hablar con una persona*, o esperanos en el horario de atencion (lunes a sabado de 09:00 a 13:00)." };
-  }
-  // consulta que no es de productos/precios/combos: no se informa, se ofrece derivar
-  if (!pareceConsultaProducto(userText)) {
-    data.handoffOffered = true;
+    data.cierrePendiente = true;
+    data.cierrePorFallback = true;
+    data.handoffOffered = false;
     data.ultimaConsulta = userText;
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: HANDOFF_OFFER };
+    return { msg: "Creo que no estoy encontrando lo que buscás 😅 Prefiero no darte información equivocada.\n\n" + CIERRE_PREGUNTA };
+  }
+
+  // consulta que no es de productos/precios/combos, o que pide datos privados: no se informa, se ofrece el cierre
+  if (!pareceConsultaProducto(userText)) {
+    data.cierrePendiente = true;
+    data.cierrePorFallback = true;
+    data.handoffOffered = false;
+    data.ultimaConsulta = userText;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Eso lo maneja directamente una persona del equipo 😊\n\n" + CIERRE_PREGUNTA };
   }
 
   userStates.set(from, { state: "CONV", data: data });
@@ -1662,7 +1671,7 @@ async function processMessage(from, userText) {
     if (quiereRepresentante) {
       datosCierre.cierrePendiente = false;
       userStates.set(from, { state: "CONV", data: datosCierre });
-      await notificarEquipo(from, userText, datosCierre.ultimoProducto || "", true);
+      await notificarEquipo(from, userText, datosCierre.ultimoProducto || "", !datosCierre.cierrePorFallback);
       return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
     }
     if (quiereFinalizar) {
@@ -1676,6 +1685,7 @@ async function processMessage(from, userText) {
   if (esCierreSuave(userText)) {
     var dSuave = stateObj.data || {};
     dSuave.cierrePendiente = true;
+    dSuave.cierrePorFallback = false;
     userStates.set(from, { state: "CONV", data: dSuave });
     return { msg: CIERRE_PREGUNTA };
   }
@@ -1952,7 +1962,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cierre-interes-4";
+var BUILD_TAG = "cierre-fallback-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

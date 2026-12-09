@@ -1457,7 +1457,7 @@ async function sendWhatsAppVideo(to, url, caption) {
 // ============ MESSAGE PROCESSING ============
 
 // ============ SYSTECAM SPORT (consultas que llegan por publicidad) ============
-var SPORT_LINK = "http://systecamsport.com/muestra";
+var SPORT_LINK = "https://systecamsport.com/muestra";
 var SPORT_PDF = "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/f52ed92fd_75821fdc8_SYSTECAM_Sport_Propuesta_Comercial_2026.pdf";
 var sportAvisado = new Set();
 
@@ -1511,7 +1511,7 @@ async function handleSport(from, userText, data) {
   var msg = "";
 
   if (primero) {
-    msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\n";
+    msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\nY enseguida te llega la *propuesta comercial* en PDF 📄\n\n";
     if (respuestas.length) msg += respuestas.join("\n\n") + "\n\n";
     msg += "¿Tenés alguna otra duda del servicio o querés que te contacte alguien del staff?";
   } else if (respuestas.length) {
@@ -1533,6 +1533,7 @@ async function handleSport(from, userText, data) {
 
   var salida = { msg: msg };
   if (primero) {
+    salida.sendPDF = true;
     salida.pdfUrl = SPORT_PDF;
     salida.pdfName = "Systecam-Sport-Propuesta-Comercial.pdf";
     salida.pdfCaption = "Propuesta Comercial - SYSTECAM Sport";
@@ -1820,7 +1821,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-2";
+var BUILD_TAG = "sport-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

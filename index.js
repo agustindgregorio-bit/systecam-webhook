@@ -1137,6 +1137,25 @@ var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos 
 
 var FAREWELL_MSG = '¡Muchas gracias por contactarnos! 🙌 Estamos para lo que precises: cámaras de seguridad WiFi o cableadas, equipamiento para redes, accesorios para celulares, auriculares, relojes y aro LED. ¡Te esperamos! 😊';
 
+var CIERRE_PREGUNTA = '¿Cómo querés seguir?\n\n1) Que te hable un representante\n2) No, finalizar la conversación';
+
+function esCierreSuave(t) {
+  var n = normTxt(t || "").trim();
+  if (!n) return false;
+  var limpio = n.replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!limpio || limpio.length > 30) return false;
+  var tokens = limpio.split(" ");
+  var permitidas = ["gracias", "muchas", "mil", "ok", "oka", "dale", "listo", "perfecto", "genial", "buenisimo", "nada", "mas", "eso", "es", "todo", "joya", "de", "diez", "no", "bueno", "barbaro", "excelente", "quedamos", "asi", "solo", "por", "ahora", "ya", "estamos", "entonces", "buenisima"];
+  var fuertes = ["gracias", "ok", "oka", "dale", "listo", "perfecto", "genial", "buenisimo", "nada", "joya", "barbaro", "excelente", "quedamos", "buenisima"];
+  var todasPermitidas = true;
+  var tieneFuerte = false;
+  for (var i = 0; i < tokens.length; i++) {
+    if (permitidas.indexOf(tokens[i]) < 0) todasPermitidas = false;
+    if (fuertes.indexOf(tokens[i]) >= 0) tieneFuerte = true;
+  }
+  return todasPermitidas && tieneFuerte;
+}
+
 function esDespedida(t) {
   var n = normTxt(t).trim();
   if (!n) return false;
@@ -1487,6 +1506,7 @@ function beneficioSportVigente() {
 function respuestasSport(texto) {
   var n = normTxt(texto || "");
   var out = [];
+  var pidioPrecio = false;
   function tiene(claves) {
     for (var i = 0; i < claves.length; i++) {
       if (n.indexOf(claves[i]) >= 0) return true;
@@ -1502,6 +1522,7 @@ function respuestasSport(texto) {
       pago += "\n\n🎁 Beneficio de lanzamiento hasta el 31/12: *1 cámara de seguridad adicional* para el predio, también en comodato.";
     }
     out.push(pago);
+    pidioPrecio = true;
   }
 
   // que incluye el servicio
@@ -1539,7 +1560,7 @@ function respuestasSport(texto) {
     out.push("Podés empezar con *una cancha* y ampliar cuando quieras: más canchas, cámaras y trabajos adicionales se cotizan aparte, según lo que necesite el club.");
   }
 
-  return out;
+  return { items: out, pidioPrecio: pidioPrecio };
 }
 
 async function handleSport(from, userText, data) {
@@ -1548,22 +1569,23 @@ async function handleSport(from, userText, data) {
   data.esSport = true;
   userStates.set(from, { state: "CONV", data: data });
 
-  var respuestas = respuestasSport(userText);
+  var r = respuestasSport(userText);
+  var respuestas = r.items || [];
+  var pub = referralPorTelefono.get(String(from)) || "";
   var msg = "";
 
   if (primero) {
     msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\nY enseguida te llega la *propuesta comercial* en PDF 📄\n\n";
     if (respuestas.length) msg += respuestas.join("\n\n") + "\n\n";
-    msg += "¿Tenés alguna otra duda del servicio o querés que te contacte alguien del staff?";
   } else if (respuestas.length) {
-    msg = respuestas.join("\n\n") + "\n\n¿Te queda alguna otra duda o querés que te contacte alguien del staff?";
+    msg = respuestas.join("\n\n") + "\n\n";
   } else {
-    msg = "Te dejo de nuevo la página de muestra: " + SPORT_LINK + "\n\n¿Tenés alguna duda puntual del servicio o querés que te contacte alguien del staff?";
+    msg = "Te dejo de nuevo la página de muestra: " + SPORT_LINK + "\n\n";
   }
 
+  // primer contacto: aviso al grupo
   if (!sportAvisado.has(String(from))) {
     sportAvisado.add(String(from));
-    var pub = referralPorTelefono.get(String(from)) || "";
     var aviso = "CONSULTA SYSTECAM SPORT\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
@@ -1571,6 +1593,24 @@ async function handleSport(from, userText, data) {
     aviso += "Se le enviaron el link de muestra y la propuesta comercial. Ofrecer atencion con personal del staff.";
     await encolarAviso(aviso);
   }
+
+  // pregunto precio: ya no es solo el clic, es interes real
+  if (r.pidioPrecio && !data.sportPrecioAvisado) {
+    data.sportPrecioAvisado = true;
+    var avisoPrecio = "PIDIO PRECIO - SYSTECAM SPORT\n";
+    avisoPrecio += "Telefono: " + from + "\n";
+    avisoPrecio += "Publicacion: " + (pub || "sin dato") + "\n";
+    avisoPrecio += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    avisoPrecio += "Interes real: ya no es solo el clic de la publicidad. Abordarlo enseguida.";
+    await encolarAviso(avisoPrecio);
+  }
+
+  data.ultimoProducto = "Systecam Sport";
+  if (primero || r.pidioPrecio) {
+    msg += CIERRE_PREGUNTA;
+    data.cierrePendiente = true;
+  }
+  userStates.set(from, { state: "CONV", data: data });
 
   var salida = { msg: msg };
   if (primero) {
@@ -1582,6 +1622,27 @@ async function handleSport(from, userText, data) {
   return salida;
 }
 
+async function avisarInteresPrecio(from, userText, resultado) {
+  try {
+    var msg = String((resultado && resultado.msg) || "");
+    var bajo = msg.toLowerCase();
+    if (bajo.indexOf("precio") < 0) return;
+    var st = userStates.get(from) || { data: {} };
+    var d = st.data || {};
+    if (d.precioAvisado) return;
+    d.precioAvisado = true;
+    var pub = referralPorTelefono.get(String(from)) || "";
+    var aviso = "PIDIO PRECIO (interes real, vino de publicidad)\n";
+    aviso += "Telefono: " + from + "\n";
+    aviso += "Publicacion: " + (pub || "sin dato") + "\n";
+    aviso += "Producto: " + (d.ultimoProducto || "sin dato") + "\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"";
+    await encolarAviso(aviso);
+  } catch (e) {
+    console.error("avisarInteresPrecio:", e.message);
+  }
+}
+
 async function processMessage(from, userText) {
   var text = userText.toLowerCase().trim();
   var stateObj = userStates.get(from) || { state: "START", data: {} };
@@ -1590,6 +1651,33 @@ async function processMessage(from, userText) {
   if (esDespedida(userText)) {
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: FAREWELL_MSG };
+  }
+
+  // respuesta a la pregunta de cierre (1 representante / 2 finalizar)
+  var datosCierre = stateObj.data || {};
+  if (datosCierre.cierrePendiente) {
+    var rCierre = normTxt(userText || "").trim();
+    var quiereRepresentante = /^(1|uno|si|representante|asesor|persona|que me hable|hablar con alguien|me puede llamar)/.test(rCierre);
+    var quiereFinalizar = /^(2|dos|no|nop|nope|finalizar|terminar|nada|nada mas)/.test(rCierre);
+    if (quiereRepresentante) {
+      datosCierre.cierrePendiente = false;
+      userStates.set(from, { state: "CONV", data: datosCierre });
+      await notificarEquipo(from, userText, datosCierre.ultimoProducto || "", true);
+      return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
+    }
+    if (quiereFinalizar) {
+      datosCierre.cierrePendiente = false;
+      userStates.set(from, { state: "END_NO_THANKS", data: {} });
+      return { msg: FAREWELL_MSG };
+    }
+  }
+
+  // cierre suave (gracias, ok, listo...): se pregunta como seguir antes de cerrar
+  if (esCierreSuave(userText)) {
+    var dSuave = stateObj.data || {};
+    dSuave.cierrePendiente = true;
+    userStates.set(from, { state: "CONV", data: dSuave });
+    return { msg: CIERRE_PREGUNTA };
   }
 
   // consultas de Systecam Sport (por publicidad): flujo propio, sin catalogo de ADM
@@ -1652,7 +1740,9 @@ async function processMessage(from, userText) {
 
   // modo conversacional (productos)
   if (currentState === "CONV") {
-    return await handleConversational(from, userText, data);
+    var resConv = await handleConversational(from, userText, data);
+    await avisarInteresPrecio(from, userText, resConv);
+    return resConv;
   }
 
   // texto libre en el menu principal -> modo conversacional
@@ -1862,7 +1952,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-pdf-1";
+var BUILD_TAG = "cierre-interes-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

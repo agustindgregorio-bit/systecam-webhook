@@ -147,7 +147,9 @@ function logConversation(phone, userText, botResponse, state, clientName) {
 // Send notification to Karen's WhatsApp directly
 var KAREN_PHONE = "5491134298519";
 var AGUSTIN_PHONE = "5491167684802";
-var STAFF_PHONES = [KAREN_PHONE, AGUSTIN_PHONE];
+var AGUSTIN_ALT_PHONE = "5491127110113";
+var STAFF_PHONES = [AGUSTIN_PHONE, AGUSTIN_ALT_PHONE, KAREN_PHONE];
+var PLANTILLA_AVISO = "aviso_consulta_v2";
 
 // In-memory log of recent client interactions for staff reports
 var recentInteractions = [];
@@ -502,11 +504,11 @@ function esConsultaEnvio(t) {
 }
 
 // ============ DERIVACION A UNA PERSONA ============
-var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\n1. ✅ Sí, que me contacten\n\n2. 👋 No, gracias';
+var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\na. ✅ Sí, que me contacten\n\nb. 👋 No, gracias';
 
 var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
 
-var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero comprar", "lo quiero comprar", "la quiero comprar", "quiero llevarlo", "quiero llevarla", "me lo quedo", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
+var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
 
 var TIENDA_URL = "https://systecam.mitiendanube.com";
 var TIENDA_COMBOS = "https://systecam.mitiendanube.com/search/?q=combos";
@@ -566,23 +568,6 @@ function respuestaCombos(promos, from) {
 
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
 
-var TERMINOS_PAGO = ["medio de pago", "medios de pago", "forma de pago", "formas de pago", "metodo de pago", "metodos de pago", "opciones de pago", "como pago", "como se paga", "como puedo pagar", "como puedo abonar", "donde pago", "que pagos aceptan", "pagos aceptan", "aceptan pago", "aceptan tarjeta", "tarjeta", "tarjetas", "cuotas", "cuotas sin interes", "debito", "credito", "efectivo", "transferencia", "mercado pago", "mercadopago", "link de pago", "pago seguro", "sena"];
-
-var PAGO_MSG = 'Sobre medios de pago: aceptamos *Mercado Pago* y también podés pagar directo en la tienda online 🛒. Si necesitás otra forma (transferencia, cuotas o factura A/B), te la confirma una persona del equipo.\n\n¿Cómo preferís seguir?\n\n1. 🛒 *Comprar por la tienda online* (te paso el link al toque)\n\n2. 💬 *Que te escriba una persona del equipo*';
-
-function esConsultaPago(t) {
-  var n = normTxt(t);
-  for (var i = 0; i < TERMINOS_PAGO.length; i++) {
-    var term = TERMINOS_PAGO[i];
-    if (term.indexOf(" ") >= 0) {
-      if (n.indexOf(term) >= 0) return true;
-    } else if (new RegExp("(^|[^a-z0-9])" + term + "([^a-z0-9]|$)").test(n)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function esConsultaFactura(t) {
   var n = normTxt(t);
   for (var i = 0; i < TERMINOS_FACTURA.length; i++) {
@@ -612,13 +597,70 @@ function pareceConsultaProducto(t) {
   return false;
 }
 
+async function enviarTextoAviso(to, texto) {
+  try {
+    var res = await fetch("https://graph.facebook.com/v19.0/" + PHONE_NUMBER_ID + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + META_TOKEN },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: to,
+        type: "text",
+        text: { body: texto }
+      })
+    });
+    var data = await res.json();
+    var ok = res.ok && !data.error;
+    return { ok: ok, error: ok ? null : JSON.stringify(data).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+async function enviarPlantillaAviso(to, tel, consulta, producto) {
+  try {
+    var res = await fetch("https://graph.facebook.com/v19.0/" + PHONE_NUMBER_ID + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + META_TOKEN },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: to,
+        type: "template",
+        template: {
+          name: PLANTILLA_AVISO,
+          language: { code: "es_AR" },
+          components: [{
+            type: "body",
+            parameters: [
+              { type: "text", text: String(tel || "sin dato") },
+              { type: "text", text: String(consulta || "sin detalle").slice(0, 200) },
+              { type: "text", text: String(producto || "no especificado").slice(0, 100) }
+            ]
+          }]
+        }
+      })
+    });
+    var data = await res.json();
+    var ok = res.ok && !data.error;
+    return { ok: ok, error: ok ? null : JSON.stringify(data).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 async function notificarEquipo(from, consulta, producto, quiereComprar) {
   var titulo = quiereComprar ? '🔥 *Quiere comprar*' : '📩 *Consulta para derivar*';
   var aviso = titulo + '\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
   if (producto) aviso += '\n🛒 Estaba viendo: ' + producto;
   for (var i = 0; i < STAFF_PHONES.length; i++) {
+    var destino = STAFF_PHONES[i];
     try {
-      await sendWhatsApp(STAFF_PHONES[i], aviso);
+      var envio = await enviarTextoAviso(destino, aviso);
+      if (!envio.ok) {
+        console.log("Aviso por texto fallo a " + destino + " (" + envio.error + "), se manda plantilla");
+        var alt = await enviarPlantillaAviso(destino, from, consulta, producto);
+        console.log("Plantilla a " + destino + ": " + (alt.ok ? "ok" : alt.error));
+      }
     } catch (err) {
       console.error("notificarEquipo:", err.message);
     }
@@ -711,36 +753,15 @@ async function handleConversational(from, userText, data) {
     return { msg: BLOCKED_REPLY };
   }
 
-  // respuesta al cierre de compra ofrecido (1 tienda / 2 persona)
-  if (data.compraOfrecida) {
-    var rc = normTxt(userText).trim();
-    if (/^(1|tienda|tienda online|online|por la tienda|la tienda|web|pagina|pagina web|link)$/.test(rc)) {
-      data.compraOfrecida = false;
-      userStates.set(from, { state: "CONV", data: data });
-      return { msg: '¡Perfecto! 🛒 Aca podes ver los combos publicados:\n' + TIENDA_COMBOS + '\n\nY el catalogo completo:\n' + TIENDA_URL + '\n\nSi algo no aparece o queres pagar con *Mercado Pago*, escribime y te paso con una persona del equipo.' };
-    }
-    if (/^(2|persona|una persona|equipo|que me escriba|que me contacten|whatsapp|llamada)$/.test(rc)) {
-      data.compraOfrecida = false;
-      await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
-      userStates.set(from, { state: "END_NO_THANKS", data: {} });
-      return { msg: HANDOFF_DONE };
-    }
-    // respuesta ambigua (por ej. una letra suelta): se vuelve a preguntar con numeros
-    if (/^[a-h]$/.test(rc)) {
-      return { msg: 'Para seguir, decime *1* (comprar por la tienda online) o *2* (que te escriba una persona del equipo) 😊' };
-    }
-    data.compraOfrecida = false;
-  }
-
   // respuesta al ofrecimiento de derivacion
   if (data.handoffOffered) {
     var r = normTxt(userText).trim();
-    if (/^(1|a|si|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
+    if (/^(a|si|sí|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
       await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: HANDOFF_DONE };
     }
-    if (/^(2|b|no|no gracias|nop|nope)$/.test(r)) {
+    if (/^(b|no|no gracias|nop|nope)$/.test(r)) {
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: NO_THANKS_CLOSE };
     }
@@ -754,25 +775,14 @@ async function handleConversational(from, userText, data) {
     return { msg: 'Si, hacemos factura *A* y *B* 😊\n\nSi necesitas un tipo en particular para tu compra, avisame y lo coordinamos con el equipo.' };
   }
 
-  // consultas por medios de pago: mismas dos opciones (tienda online o persona)
-  if (esConsultaPago(userText)) {
-    data.compraOfrecida = true;
-    data.ultimaConsulta = userText;
-    opcionesPorNumero.delete(String(from));
-    userStates.set(from, { state: "CONV", data: data });
-    return { msg: PAGO_MSG };
-  }
-
   // intencion fuerte de compra: se deriva al equipo con el producto
   if (esIntencionCompra(userText)) {
     await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
-    var cierre = '¡Genial! 🎉';
-    if (data.ultimoProducto) cierre += ' Para cerrar la compra del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
-    cierre += ' decime como preferis seguir:\n\n1. 🛒 *Comprar por la tienda online* (la terminas vos ahora mismo)\n\n2. 💬 *Que te escriba una persona del equipo* (pagas con Mercado Pago)';
+    var cierre = '¡Genial! 🎉 Podes finalizar la compra';
+    if (data.ultimoProducto) cierre += ' del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
+    cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
     data.handoffOffered = false;
-    data.compraOfrecida = true;
-    opcionesPorNumero.delete(String(from));
-    userStates.set(from, { state: "CONV", data: data });
+    userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
   }
 
@@ -929,7 +939,6 @@ async function handleConversational(from, userText, data) {
   if (!pareceConsultaProducto(userText)) {
     data.handoffOffered = true;
     data.ultimaConsulta = userText;
-    opcionesPorNumero.delete(String(from));
     userStates.set(from, { state: "CONV", data: data });
     return { msg: HANDOFF_OFFER };
   }
@@ -1407,12 +1416,8 @@ async function processMessage(from, userText) {
   var data = stateObj.data || {};
   var state = STATES[currentState];
 
-  // END state - only respond to greetings o al pedido de menu
+  // END state - only respond to greetings
   if (state && state.isEnd) {
-    if (text === "menu" || text === "menú" || text === "opciones" || text === "menu principal" || text === "menú principal") {
-      userStates.set(from, { state: "START", data: {} });
-      return { msg: MAIN_MENU };
-    }
     if (text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
       userStates.set(from, { state: "CONV", data: {} });
       return { msg: WELCOME_MSG };
@@ -1433,9 +1438,8 @@ async function processMessage(from, userText) {
     return { msg: MAIN_MENU };
   }
 
-  // en modo conversacional una letra suelta es una opcion del menu,
-  // salvo que haya una oferta pendiente (derivacion o cierre de compra)
-  if (currentState === "CONV" && /^[a-h]$/.test(text) && !data.handoffOffered && !data.compraOfrecida) {
+  // en modo conversacional una letra suelta es una opcion del menu
+  if (currentState === "CONV" && /^[a-h]$/.test(text)) {
     userStates.set(from, { state: "START", data: {} });
     currentState = "START";
     state = STATES.START;
@@ -1653,7 +1657,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "pagos-numerados-3";
+var BUILD_TAG = "avisos-3nums";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

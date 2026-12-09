@@ -1575,7 +1575,7 @@ async function handleSport(from, userText, data) {
   var msg = "";
 
   if (primero) {
-    msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\nY enseguida te llega la *propuesta comercial* en PDF 📄\n\n";
+    msg = "¡Hola! Soy *Cesy*, de *Systecam Sport* ⚽\n\nTe paso la página de muestra para que veas cómo se ve el sistema:\n" + SPORT_LINK + "\n\nY enseguida te llega la *propuesta comercial* en PDF 📄\n\nCualquier duda del servicio me la podés preguntar acá, sin compromiso.\n\n";
     if (respuestas.length) msg += respuestas.join("\n\n") + "\n\n";
   } else if (respuestas.length) {
     msg = respuestas.join("\n\n") + "\n\n";
@@ -1952,7 +1952,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cierre-interes-3";
+var BUILD_TAG = "cierre-interes-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

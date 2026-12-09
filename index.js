@@ -1471,6 +1471,19 @@ function esTemaSport(t) {
   return false;
 }
 
+var SPORT_PRECIO = "USD 1.000";
+var SPORT_BENEFICIO_HASTA = "2026-12-31";
+
+function beneficioSportVigente() {
+  try {
+    var hoy = new Date();
+    var fin = new Date(SPORT_BENEFICIO_HASTA + "T23:59:59-03:00");
+    return hoy.getTime() <= fin.getTime();
+  } catch (e) {
+    return false;
+  }
+}
+
 function respuestasSport(texto) {
   var n = normTxt(texto || "");
   var out = [];
@@ -1480,24 +1493,52 @@ function respuestasSport(texto) {
     }
     return false;
   }
+
+  // precio y formas de pago (datos de la propuesta + lo que agrega Agustin)
+  if (tiene(["pago", "pagar", "cuota", "cuotas", "tarjeta", "efectivo", "descuento", "precio", "costo", "abono", "financiacion", "cuanto sale", "vale", "sale"])) {
+    var pago = "El servicio anual es de *" + SPORT_PRECIO + "* y se puede pagar en *12 cuotas con tarjeta sin interés* (precio promocional) o en *efectivo con un 10% de descuento adicional*. La cotización se toma al *dólar oficial Banco Nación* del momento del pago.";
+    pago += "\n\nIncluye instalación base de *1 cancha* con 2 cámaras, equipamiento en comodato por 12 meses, app, soporte y mantenimiento.";
+    if (beneficioSportVigente()) {
+      pago += "\n\n🎁 Beneficio de lanzamiento hasta el 31/12: *1 cámara de seguridad adicional* para el predio, también en comodato.";
+    }
+    out.push(pago);
+  }
+
+  // que incluye el servicio
+  if (tiene(["incluye", "que recibe", "que se llevan", "equipamiento", "camaras", "nvr", "comodato", "instalan"])) {
+    out.push("Incluye instalación base para *1 cancha* con *2 cámaras deportivas IP/PoE*, NVR profesional con almacenamiento local, soportes y protecciones para uso deportivo, conectividad por cable o radioenlace según el predio, app + acceso web, cartelería QR, y soporte técnico con mantenimiento. El equipamiento va en *comodato* durante los 12 meses del servicio.");
+  }
+
+  // tiempos de instalacion + requisitos
   if (tiene(["instalar", "instalacion", "tardan", "tarda", "demora", "cuanto tarda", "cuantos dias"])) {
-    out.push("La instalación depende de la cantidad de canchas: con *4 canchas* estamos entre *uno y dos días*.");
+    out.push("La instalación depende de la cantidad de canchas: con *4 canchas* estamos entre *uno y dos días*. La base es de 1 cancha con 2 cámaras, y el predio necesita conexión a Internet y factibilidad técnica (lo confirmamos en el relevamiento).");
   }
-  if (tiene(["pago", "pagar", "cuota", "cuotas", "tarjeta", "efectivo", "descuento", "precio", "costo", "abono", "financiacion"])) {
-    out.push("Podés pagar con *tarjeta de crédito en 12 cuotas sin interés* (precio promocional) o en *efectivo con un 10% de descuento adicional*. El servicio se abona por *un año*.");
+
+  // app
+  if (tiene(["app", "aplicacion", "play store", "app store", "iphone", "android", "descargar", "celular", "web", "navegador"])) {
+    out.push("La app está en *Google Play Store*. Para *iPhone* todavía no está en App Store, pero se accede desde el navegador del celular y funciona igual, con todas las funciones. También se puede usar desde la web, sin instalar nada.");
   }
-  if (tiene(["app", "aplicacion", "play store", "app store", "iphone", "android", "descargar", "celular"])) {
-    out.push("La app está en *Google Play Store*. Para *iPhone* todavía no está en App Store, pero se accede desde el navegador del celular y funciona igual, con todas las funciones.");
-  }
+
+  // visita / relevamiento
   if (tiene(["visita", "relevamiento", "presupuesto", "sin cargo", "sin costo", "predio", "vienen"])) {
-    out.push("Sí, vamos a tu predio, te asesoramos y armamos el proyecto *sin costo alguno*.");
+    out.push("Sí, vamos a tu predio, te asesoramos y armamos el proyecto *sin costo alguno*. La instalación definitiva se valida justamente con ese relevamiento.");
   }
+
+  // videos en la nube
   if (tiene(["video", "videos", "nube", "7 dias", "siete dias", "guardan", "almacen"])) {
     out.push("Los videos quedan en nuestra nube para ver online y descargar durante *7 días*.");
   }
-  if (tiene(["recorte", "recortes", "editar", "ia", "inteligencia", "redes", "compartir", "jugada", "jugadas"])) {
-    out.push("Además, desde la app podés hacer *recortes de jugadas* y editarlas con *IA* para compartir en redes o grupos de WhatsApp.");
+
+  // recortes y edicion con IA
+  if (tiene(["recorte", "recortes", "editar", "con ia", "inteligencia artificial", "redes", "compartir", "jugada", "jugadas", "qr"])) {
+    out.push("El jugador escanea el *QR del club*, se registra una sola vez y ya ve sus partidos en la cuenta. Desde la app puede hacer *recortes de jugadas*, editarlas con *IA* y compartirlas en redes o grupos de WhatsApp.");
   }
+
+  // ampliaciones
+  if (tiene(["ampliar", "mas canchas", "otra cancha", "sumar", "crecer", "varias canchas", "cuantas canchas"])) {
+    out.push("Podés empezar con *una cancha* y ampliar cuando quieras: más canchas, cámaras y trabajos adicionales se cotizan aparte, según lo que necesite el club.");
+  }
+
   return out;
 }
 
@@ -1821,7 +1862,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-3";
+var BUILD_TAG = "sport-pdf-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

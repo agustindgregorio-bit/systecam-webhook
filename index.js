@@ -792,6 +792,37 @@ function marcaHabilitada(p) {
   return false;
 }
 
+function expandirSinonimos(t) {
+  var n = normTxt(t || "");
+  if (!n) return "";
+  var mapa = {
+    "reloj": "smart watch",
+    "relojes": "smart watch",
+    "relojito": "smart watch",
+    "smartwatch": "smart watch",
+    "smartwatches": "smart watch",
+    "banda": "smart watch",
+    "auriculares": "auricular",
+    "airpods": "auricular",
+    "audifonos": "auricular",
+    "cams": "camara",
+    "camaras": "camara",
+    "celulares": "celular",
+    "cargadores": "cargador",
+    "routers": "router",
+    "cerraduras": "cerradura",
+    "alarmas": "alarma",
+    "aritos": "aro led"
+  };
+  var partes = n.split(/\s+/);
+  var salida = [];
+  for (var i = 0; i < partes.length; i++) {
+    var w = partes[i];
+    salida.push(mapa[w] ? mapa[w] : w);
+  }
+  return salida.join(" ");
+}
+
 function filtrarCatalogo(catalog) {
   var productos = (catalog.productos || []).filter(marcaHabilitada);
   var idsOk = {};
@@ -860,8 +891,9 @@ async function handleConversational(from, userText, data) {
   var catalogoFiltrado = filtrarCatalogo(catalog);
   var productos = catalogoFiltrado.productos;
   var promos = catalogoFiltrado.promos;
-  var rawNorm = normTxt(userText);
-  var toksArr = toks(userText);
+  var textoBusqueda = expandirSinonimos(userText);
+  var rawNorm = normTxt(textoBusqueda);
+  var toksArr = toks(textoBusqueda);
 
   // el cliente eligio una opcion por numero de la lista anterior
   var selNum = normTxt(userText).replace(/^(opcion|opcion n|numero|num|el|la|los|las)\s+/g, "").replace(/[^0-9]/g, "");
@@ -1990,7 +2022,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-consulta-1";
+var BUILD_TAG = "sinonimos-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

@@ -1037,8 +1037,9 @@ async function handleConversational(from, userText, data) {
     data.cierrePorFallback = true;
     data.handoffOffered = false;
     data.ultimaConsulta = userText;
+    await avisarNoRespondido(from, userText, "no encontre informacion para su consulta");
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Creo que no estoy encontrando lo que buscás 😅 Prefiero no darte información equivocada.\n\n" + CIERRE_PREGUNTA };
+    return { msg: FALLBACK_NO_ENTIENDO + "\n\n" + CIERRE_PREGUNTA };
   }
 
   // consulta que no es de productos/precios/combos, o que pide datos privados: no se informa, se ofrece el cierre
@@ -1047,12 +1048,17 @@ async function handleConversational(from, userText, data) {
     data.cierrePorFallback = true;
     data.handoffOffered = false;
     data.ultimaConsulta = userText;
+    await avisarNoRespondido(from, userText, "consulta fuera de lo que puedo responder (o pide datos privados)");
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Eso lo maneja directamente una persona del equipo 😊\n\n" + CIERRE_PREGUNTA };
+    return { msg: FALLBACK_NO_ENTIENDO + "\n\n" + CIERRE_PREGUNTA };
   }
 
   userStates.set(from, { state: "CONV", data: data });
-  return { msg: "No encontre ese producto 😅 Trabajamos con *Soul*, *Ezviz* y *Hikvision*.\n\nDecime cual te interesa (por ej. *Smart Watch*, *Camara WiFi*) o escribi *menu* para ver las opciones.\n\n🛍️ Tambien podes ver todo el catalogo en nuestra tienda: " + TIENDA_URL };
+  await avisarNoRespondido(from, userText, "consulto por un producto que no esta en el catalogo (confirmar precio y stock)");
+  data.cierrePendiente = true;
+  data.cierrePorFallback = true;
+  userStates.set(from, { state: "CONV", data: data });
+  return { msg: "Ese producto lo manejamos 😊 Dejame confirmarte precio y stock con el equipo, en breve se ponen en contacto con vos.\n\n🛍️ Mientras tanto podés ver el catálogo: " + TIENDA_URL + "\n\n" + CIERRE_PREGUNTA };
 }
 
 
@@ -1665,6 +1671,27 @@ async function handleSport(from, userText, data) {
   return salida;
 }
 
+var FALLBACK_NO_ENTIENDO = "Disculpá, no entendí tu pregunta 🙏 Todavía estoy aprendiendo. Enseguida se pone en contacto alguien del staff.";
+
+async function avisarNoRespondido(from, userText, motivo) {
+  try {
+    var st = userStates.get(from) || { data: {} };
+    var d = st.data || {};
+    if (d.avisoNoRespondido) return;
+    d.avisoNoRespondido = true;
+    var pub = referralPorTelefono.get(String(from)) || "";
+    var aviso = "NO PUDE RESPONDER (necesita atencion del equipo)\n";
+    aviso += "Telefono: " + from + "\n";
+    aviso += "Publicacion: " + (pub || "sin dato") + "\n";
+    aviso += "Motivo: " + (motivo || "no tengo informacion para responder") + "\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    aviso += "Se le aviso al cliente que un representante se contacta a la brevedad.";
+    await encolarAviso(aviso);
+  } catch (e) {
+    console.error("avisarNoRespondido:", e.message);
+  }
+}
+
 async function avisarConsulta(from, userText, resultado) {
   try {
     var msg = String((resultado && resultado.msg) || "");
@@ -1682,8 +1709,8 @@ async function avisarConsulta(from, userText, resultado) {
     d.avisoConsultaEnviado = true;
     var pub = referralPorTelefono.get(String(from)) || "";
     var titulo = (hayPrecio || hayLista)
-      ? "CONSULTA DE PRODUCTO / PRECIO (interes real, vino de publicidad)"
-      : "CONSULTA DE PRODUCTO";
+      ? "PIDIO PRECIO (posible cliente, vino de publicidad)"
+      : "CONSULTA DE PRODUCTO (interes inicial)";
     var aviso = titulo + "\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
@@ -2025,7 +2052,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sinonimos-3";
+var BUILD_TAG = "derivar-seguro-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

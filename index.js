@@ -1798,7 +1798,7 @@ app.get("/simular", async function (req, res) {
   var texto = String(req.query.texto || "");
   // silencio=1: corre el flujo pero no encola avisos al grupo (para pruebas)
   var silencio = String(req.query.silencio || "") === "1";
-  if (silencio) modoSilencioso = true;
+  modoSilencioso = silencio;
   try {
     var r = await processMessage(tel, texto);
     res.json({ ok: true, respuesta: (r && r.msg) || "", enviaPdf: !!(r && r.sendPDF), silencio: silencio });
@@ -2127,7 +2127,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-contexto-2";
+var BUILD_TAG = "aviso-contexto-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2244,6 +2244,7 @@ app.post("/webhook", async function(req, res) {
     if (!messages || messages.length === 0) return;
     var message = messages[0];
     var from = message.from;
+    modoSilencioso = false; // el silencio es solo para pruebas, nunca para clientes reales
     var msgType = message.type;
     var userText = "";
     if (msgType === "text") {

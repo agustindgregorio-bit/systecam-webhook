@@ -814,6 +814,7 @@ function expandirSinonimos(t) {
     "alarmas": "alarma",
     "aritos": "aro led"
   };
+  n = n.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   var partes = n.split(/\s+/);
   var salida = [];
   for (var i = 0; i < partes.length; i++) {
@@ -2023,7 +2024,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-consulta-3";
+var BUILD_TAG = "sinonimos-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

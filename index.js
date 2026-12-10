@@ -854,7 +854,7 @@ function esConsultaZonaInterior(t) {
 function esPideRepresentante(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  var patrones = ["representante", "asesor", "una persona", "hablar con alguien", "hablar con una persona", "me pasas con", "pasame con", "atencion humana", "un humano", "alguien del equipo", "hablar con el equipo", "que me llame"];
+  var patrones = ["representante", "asesor", "una persona", "hablar con alguien", "hablar con una persona", "me pasas con", "pasame con", "atencion humana", "un humano", "alguien del equipo", "hablar con el equipo", "que me llame", "contactame", "contactenme", "contactarme", "me contactan", "me pueden contactar", "llamenme", "me llaman", "comunicarme con"];
   for (var i = 0; i < patrones.length; i++) {
     if (n.indexOf(patrones[i]) >= 0) return true;
   }
@@ -1337,6 +1337,11 @@ function esCierreSuave(t) {
     if (fuertes.indexOf(tokens[i]) >= 0) tieneFuerte = true;
   }
   return todasPermitidas && tieneFuerte;
+}
+
+function esSaludoCorto(t) {
+  var n = normTxt(t || "").replace(/[^a-z]/g, "").trim();
+  return n === "ho" || n === "hila" || n === "ola" || n === "holaa" || n === "holis" || n === "ola" || n === "buen" || n === "hol";
 }
 
 function esDespedida(t) {
@@ -1961,7 +1966,7 @@ async function processMessage(from, userText) {
 
   // END state - only respond to greetings
   if (state && state.isEnd) {
-    if (text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
+    if (esSaludoCorto(userText) || text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
       userStates.set(from, { state: "CONV", data: {} });
       return { msg: WELCOME_MSG };
     }
@@ -1969,7 +1974,7 @@ async function processMessage(from, userText) {
   }
 
   // Greeting at START
-  if (currentState === "START" && text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
+  if (currentState === "START" && (esSaludoCorto(userText) || text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/))) {
     userStates.set(from, { state: "CONV", data: {} });
     if (!igPending.has(from)) crearSeguimiento(from, userText, "whatsapp");
     return { msg: WELCOME_MSG };
@@ -2202,7 +2207,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "respuestas-diccionario-2";
+var BUILD_TAG = "frases-nuevas-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

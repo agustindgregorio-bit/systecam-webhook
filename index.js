@@ -1671,15 +1671,16 @@ async function avisarConsulta(from, userText, resultado) {
     var d = st.data || {};
     if (d.avisoConsultaEnviado) return;
 
-    var hayPrecio = bajo.indexOf("precio") >= 0;
+    var hayPrecio = bajo.indexOf("precio") >= 0 || msg.indexOf("$") >= 0;
+    var hayLista = msg.indexOf("1) *") >= 0;
     var producto = d.ultimoProducto || "";
-    // si no identificamos producto ni hubo precio, no se avisa (saludos, charla suelta)
-    if (!hayPrecio && !producto) return;
+    // si no hubo producto, precio ni lista de opciones, no se avisa (saludos, charla suelta)
+    if (!hayPrecio && !hayLista && !producto) return;
 
     d.avisoConsultaEnviado = true;
     var pub = referralPorTelefono.get(String(from)) || "";
-    var titulo = hayPrecio
-      ? "PIDIO PRECIO (interes real, vino de publicidad)"
+    var titulo = (hayPrecio || hayLista)
+      ? "CONSULTA DE PRODUCTO / PRECIO (interes real, vino de publicidad)"
       : "CONSULTA DE PRODUCTO";
     var aviso = titulo + "\n";
     aviso += "Telefono: " + from + "\n";
@@ -2022,7 +2023,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sinonimos-1";
+var BUILD_TAG = "aviso-consulta-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

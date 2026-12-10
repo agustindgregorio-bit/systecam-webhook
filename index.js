@@ -1055,6 +1055,7 @@ async function handleConversational(from, userText, data) {
 
   userStates.set(from, { state: "CONV", data: data });
   await avisarNoRespondido(from, userText, "consulto por un producto que no esta en el catalogo (confirmar precio y stock)");
+  data.avisoConsultaEnviado = true;
   data.cierrePendiente = true;
   data.cierrePorFallback = true;
   userStates.set(from, { state: "CONV", data: data });
@@ -2052,7 +2053,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "derivar-seguro-1";
+var BUILD_TAG = "derivar-seguro-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

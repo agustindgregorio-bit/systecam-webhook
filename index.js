@@ -820,6 +820,16 @@ function marcaHabilitada(p) {
   return false;
 }
 
+function esPideRepresentante(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var patrones = ["representante", "asesor", "una persona", "hablar con alguien", "hablar con una persona", "me pasas con", "pasame con", "atencion humana", "un humano", "alguien del equipo", "hablar con el equipo", "que me llame"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
 function esNegociacionPrecio(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -922,6 +932,15 @@ async function handleConversational(from, userText, data) {
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // el cliente pide hablar con una persona: se deriva directo
+  if (esPideRepresentante(userText)) {
+    var detallePersona = 'Pidio hablar con una persona del equipo';
+    if (data.ultimaConsulta && data.ultimaConsulta !== userText) detallePersona += ' | Venia consultando: "' + String(data.ultimaConsulta).slice(0, 200) + '"';
+    await notificarEquipo(from, detallePersona, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
+    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
   }
 
   // intento de negociar precio o pedir descuentos: no se negocia, se deriva
@@ -2136,7 +2155,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-contexto-4";
+var BUILD_TAG = "pide-persona-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

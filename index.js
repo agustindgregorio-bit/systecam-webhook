@@ -832,6 +832,25 @@ function marcaHabilitada(p) {
   return false;
 }
 
+function esConsultaMarcaDahua(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  if (n.indexOf("dahua") < 0) return false;
+  var patrones = ["trabajan con", "trabajan dahua", "tienen dahua", "manejan dahua", "hacen dahua", "son distribuidores", "venden dahua", "comercializan"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function esConsultaZonaInterior(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var zona = n.indexOf("interior") >= 0 || n.indexOf("zona") >= 0 || n.indexOf("cobertura") >= 0 || n.indexOf("provincia") >= 0 || n.indexOf("otra ciudad") >= 0;
+  var accion = n.indexOf("instala") >= 0 || n.indexOf("trabajan") >= 0 || n.indexOf("llegan") >= 0 || n.indexOf("cubren") >= 0 || n.indexOf("hacen") >= 0 || n.indexOf("viajan") >= 0;
+  return zona && accion;
+}
+
 function esPideRepresentante(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -944,6 +963,22 @@ async function handleConversational(from, userText, data) {
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // marca que no trabajamos de linea (respuesta validada por el equipo)
+  if (esConsultaMarcaDahua(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "Dahua (a pedido)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, trabajamos a pedido 😊 Te puedo pasar con un asesor para que te dé la información al respecto. Escribime *hablar con una persona del staff*." };
+  }
+
+  // instalaciones fuera de la zona habitual (respuesta validada por el equipo)
+  if (esConsultaZonaInterior(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "Instalaciones en el interior (no habitual)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "En el interior no hacemos instalaciones habitualmente 😊 Te puedo pasar con un asesor para que te dé la información al respecto. Escribime *hablar con una persona del staff*." };
   }
 
   // el cliente pide hablar con una persona: se deriva directo
@@ -2167,7 +2202,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "numeros-test-1";
+var BUILD_TAG = "respuestas-diccionario-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

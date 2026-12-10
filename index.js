@@ -2259,7 +2259,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cuotas-local-garantia-2";
+var BUILD_TAG = "no-texto-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2406,6 +2406,23 @@ app.post("/webhook", async function(req, res) {
     if (mensajesEntrantes.length > 50) mensajesEntrantes.shift();
     guardarMensajeCrudo(from, crudo);
     if (msgType !== "text") {
+      // audios, imagenes, videos, documentos o stickers: se pide que lo escriban y se avisa al grupo
+      var tiposConRespuesta = ["audio", "image", "video", "document", "sticker", "unsupported"];
+      if (tiposConRespuesta.indexOf(msgType) >= 0) {
+        try {
+          var estNoTexto = userStates.get(from) || { state: "CONV", data: {} };
+          var dNoTexto = estNoTexto.data || {};
+          if (!dNoTexto.noTextoAvisado) {
+            dNoTexto.noTextoAvisado = true;
+            userStates.set(from, { state: estNoTexto.state || "CONV", data: dNoTexto });
+            var queEs = msgType === "audio" ? "audios" : (msgType === "image" ? "imagenes" : (msgType === "sticker" ? "stickers" : "archivos"));
+            await sendWhatsApp(from, "No puedo escuchar " + queEs + " por acá 🙏 Contame por escrito qué producto te interesa y te paso precio y stock al toque.");
+            await avisarNoRespondido(from, "[" + msgType + "]", "mando un mensaje que no es texto (" + msgType + ")");
+          }
+        } catch (e) {
+          console.error("no texto:", e.message);
+        }
+      }
       console.log("Tipo ignorado: " + msgType);
       return;
     }

@@ -1685,7 +1685,7 @@ async function avisarConsulta(from, userText, resultado) {
     var aviso = titulo + "\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
-    aviso += "Producto: " + (producto || "sin dato") + "\n";
+    aviso += "Producto: " + (producto || (hayLista ? "varias opciones (ver la respuesta del bot)" : "sin dato")) + "\n";
     aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
     aviso += "Respuesta del bot: \"" + String(msg).slice(0, 220) + "\"";
     await encolarAviso(aviso);
@@ -2023,7 +2023,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-consulta-2";
+var BUILD_TAG = "aviso-consulta-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

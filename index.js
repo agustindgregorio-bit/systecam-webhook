@@ -1801,6 +1801,15 @@ app.get("/simular", async function (req, res) {
   modoSilencioso = silencio;
   try {
     var r = await processMessage(tel, texto);
+    // igual que en el webhook: se guarda el hilo para que el aviso lo incluya
+    try {
+      var est = userStates.get(tel);
+      if (est && est.data) {
+        est.data.ultimaConsulta = String(texto || "").slice(0, 300);
+        est.data.ultimaRespuesta = String((r && r.msg) || "").slice(0, 300);
+        userStates.set(tel, est);
+      }
+    } catch (e) { console.error("hilo sim:", e.message); }
     res.json({ ok: true, respuesta: (r && r.msg) || "", enviaPdf: !!(r && r.sendPDF), silencio: silencio });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -2127,7 +2136,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-contexto-3";
+var BUILD_TAG = "aviso-contexto-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

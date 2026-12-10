@@ -930,6 +930,83 @@ function esConsultaStockGenerica(t) {
   return false;
 }
 
+function categoriaProducto(txt) {
+  var n = normTxt(txt || "");
+  if (!n) return "";
+  if (n.indexOf("smart watch") >= 0 || n.indexOf("smartwatch") >= 0 || n.indexOf("reloj") >= 0) return "reloj";
+  if (n.indexOf("dvr") >= 0 || n.indexOf("nvr") >= 0 || n.indexOf("grabador") >= 0) return "grabador";
+  if (n.indexOf("camara") >= 0 || n.indexOf("domo") >= 0 || n.indexOf("bullet") >= 0 || n.indexOf("babycam") >= 0 || n.indexOf("cam ") >= 0) return "camara";
+  if (n.indexOf("auricular") >= 0) return "auricular";
+  if (n.indexOf("aro led") >= 0 || n.indexOf("ring led") >= 0) return "aro";
+  if (n.indexOf("router") >= 0 || n.indexOf("punto de acceso") >= 0 || n.indexOf("switch") >= 0) return "red";
+  if (n.indexOf("control de acceso") >= 0 || n.indexOf("cerradura") >= 0) return "acceso";
+  if (n.indexOf("alarma") >= 0 || n.indexOf("sensor") >= 0 || n.indexOf("sirena") >= 0) return "alarma";
+  return "";
+}
+
+function etiquetaCategoria(cat) {
+  if (cat === "reloj") return "relojes";
+  if (cat === "camara") return "camaras";
+  if (cat === "grabador") return "grabadores";
+  if (cat === "auricular") return "auriculares";
+  if (cat === "aro") return "aros LED";
+  if (cat === "red") return "equipos de red";
+  if (cat === "acceso") return "control de acceso";
+  if (cat === "alarma") return "alarmas y sensores";
+  return "opciones";
+}
+
+async function respuestaMasEconomico(from, userText, data) {
+  try {
+    var catalog = await fetchCatalog();
+    if (!catalog) return null;
+    var filtrado = filtrarCatalogo(catalog);
+    var productos = filtrado.productos || [];
+    var linkTienda = "\n\n🛍️ Si queres comparar vos, todo el catalogo esta en: " + TIENDA_URL;
+
+    var cat = categoriaProducto(userText) || categoriaProducto(data.ultimoProducto || "");
+    if (!cat) {
+      return { msg: "Para buscarte algo mas economico decime que producto tenes en mente: un *reloj*, una *camara* o un *grabador (DVR)* 😊" + linkTienda };
+    }
+
+    var nombreActual = normTxt(data.ultimoProducto || "");
+    var precioActual = parseInt(String(data.ultimoPrecio || "").replace(/[^0-9]/g, ""), 10) || 0;
+
+    var mismo = productos.filter(function (p) {
+      if (!p.precio) return false;
+      if (categoriaProducto(p.descripcion) !== cat) return false;
+      if (nombreActual && normTxt(p.descripcion) === nombreActual) return false;
+      return true;
+    });
+    mismo.sort(function (a, b) { return a.precio - b.precio; });
+
+    // si sabemos que estaba mirando algo, solo opciones mas baratas que eso
+    var masBaratas = mismo;
+    if (precioActual > 0) {
+      masBaratas = mismo.filter(function (p) { return p.precio < precioActual; });
+    }
+    var lista = (masBaratas.length ? masBaratas : mismo).slice(0, 3);
+    var etiqueta = etiquetaCategoria(cat);
+
+    if (!lista.length) {
+      return { msg: "No tengo " + etiqueta + " mas economicos para mostrarte ahora 😊" + linkTienda };
+    }
+
+    recordarOpciones(from, lista.map(function (p) { return { tipo: "producto", id: p.id, titulo: p.descripcion }; }));
+    var lineas = lista.map(function (p, i) {
+      return (i + 1) + ") *" + p.descripcion + "*" + (p.modelo ? " (" + p.modelo + ")" : "") + " - " + money(p.precio);
+    }).join("\n");
+
+    var msg = "Estas son las opciones mas economicas en " + etiqueta + " que tengo 😊\n\n" + lineas;
+    msg += "\n\nDecime el *numero* de la que te interesa y te paso el detalle completo.";
+    msg += linkTienda;
+    return { msg: msg };
+  } catch (e) {
+    console.error("masEconomico:", e.message);
+    return null;
+  }
+}
+
 function esConsultaCuotas(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -1122,12 +1199,14 @@ async function handleConversational(from, userText, data) {
     return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "\n\nAhí filtrás por marca y ves todos los productos, con imágenes, descripciones completas y precio 😊" };
   }
 
-  // opcion mas economica (respuesta validada)
+  // opcion mas economica: se buscan alternativas mas baratas de la misma familia
   if (esConsultaMasEconomico(userText)) {
     data.noMatch = 0;
-    data.ultimoProducto = "opcion mas economica (consulta general)";
-    userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "\n\nAhí filtrás por marca y ves todos los productos con precio, así encontrás la opción que mejor se ajuste 😊" };
+    var respEco = await respuestaMasEconomico(from, userText, data);
+    if (respEco) {
+      userStates.set(from, { state: "CONV", data: data });
+      return respEco;
+    }
   }
 
   // pide recomendacion segun su necesidad: se deriva a un tecnico (respuesta validada)
@@ -2438,7 +2517,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diccionario-completo-2";
+var BUILD_TAG = "mas-economico-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

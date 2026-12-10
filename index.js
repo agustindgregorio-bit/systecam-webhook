@@ -649,6 +649,7 @@ async function enviarPlantillaAviso(to, tel, consulta, producto) {
 }
 
 var AVISOS_CLAVE = "avisos_grupo";
+var modoSilencioso = false;
 var referralPorTelefono = new Map();
 
 async function leerAvisos() {
@@ -684,6 +685,10 @@ async function guardarAvisos(id, lista) {
 }
 
 async function encolarAviso(texto) {
+  if (modoSilencioso) {
+    console.log("[silencio] aviso no encolado: " + String(texto).slice(0, 80));
+    return;
+  }
   try {
     var d = await leerAvisos();
     d.lista.push({
@@ -792,6 +797,16 @@ function marcaHabilitada(p) {
   return false;
 }
 
+function esNegociacionPrecio(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var patrones = ["descuento", "descuentito", "rebaja", "mas barato", "me lo dejas", "me lo dejarias", "negociar", "bajame", "ultimo precio", "precio final", "sin factura", "hacer un precio", "mejor precio"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
 function expandirSinonimos(t) {
   var n = normTxt(t || "");
   if (!n) return "";
@@ -882,6 +897,17 @@ async function handleConversational(from, userText, data) {
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // intento de negociar precio o pedir descuentos: no se negocia, se deriva
+  if (esNegociacionPrecio(userText)) {
+    data.noMatch = 0;
+    data.cierrePendiente = true;
+    data.cierrePorFallback = true;
+    data.ultimaConsulta = userText;
+    await avisarNoRespondido(from, userText, "pidio descuento o quiso negociar el precio");
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Los precios que te paso son los publicados, no tengo margen para descuentos 😊 Si querés, te paso con alguien del equipo para que vea tu caso.\n\n" + CIERRE_PREGUNTA };
   }
 
   var catalog = await fetchCatalog();
@@ -1729,9 +1755,12 @@ app.get("/simular", async function (req, res) {
   if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
   var tel = String(req.query.tel || "5491100000001");
   var texto = String(req.query.texto || "");
+  // silencio=1: corre el flujo pero no encola avisos al grupo (para pruebas)
+  var silencio = String(req.query.silencio || "") === "1";
+  if (silencio) modoSilencioso = true;
   try {
     var r = await processMessage(tel, texto);
-    res.json({ ok: true, respuesta: (r && r.msg) || "", enviaPdf: !!(r && r.sendPDF) });
+    res.json({ ok: true, respuesta: (r && r.msg) || "", enviaPdf: !!(r && r.sendPDF), silencio: silencio });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
@@ -2053,7 +2082,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "encolar-manual-1";
+var BUILD_TAG = "sin-ruido-test-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

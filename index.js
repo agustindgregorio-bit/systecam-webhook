@@ -650,6 +650,12 @@ async function enviarPlantillaAviso(to, tel, consulta, producto) {
 
 var AVISOS_CLAVE = "avisos_grupo";
 var modoSilencioso = false;
+// numeros del equipo que se usan para probar el flujo: sus avisos van marcados como PRUEBA
+var NUMEROS_TEST = ["5491127110113", "5491138731422"];
+
+function esNumeroDeTest(telefono) {
+  return NUMEROS_TEST.indexOf(String(telefono || "")) >= 0;
+}
 var referralPorTelefono = new Map();
 var referralDetalle = new Map();
 
@@ -686,6 +692,12 @@ async function guardarAvisos(id, lista) {
 }
 
 async function encolarAviso(texto) {
+  try {
+    var m = String(texto || "").match(/Telefono:\s*(\d+)/);
+    if (m && esNumeroDeTest(m[1])) {
+      texto = "PRUEBA DEL EQUIPO (no es un cliente real)\n" + texto;
+    }
+  } catch (e) { /* si falla, se manda igual */ }
   if (modoSilencioso) {
     console.log("[silencio] aviso no encolado: " + String(texto).slice(0, 80));
     return;
@@ -2155,7 +2167,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "pide-persona-1";
+var BUILD_TAG = "numeros-test-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

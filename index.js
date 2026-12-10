@@ -1201,12 +1201,28 @@ async function enviarSeguimientoWA(telefono) {
 }
 
 function isInstagramLead(t) {
-  var n = normTxt(t);
+  var n = normTxt(t || "").replace(/^[^a-z0-9]+/, "").trim();
+  if (!n) return false;
   if (n.indexOf("productos y combos") >= 0) return true;
-  var pide = n.indexOf("quiero") >= 0 || n.indexOf("necesito") >= 0 || n.indexOf("queria") >= 0 || n.indexOf("quisiera") >= 0;
-  var info = n.indexOf("info") >= 0 || n.indexOf("informacion") >= 0;
+
+  var pide = n.indexOf("quiero") >= 0 || n.indexOf("necesito") >= 0 || n.indexOf("queria") >= 0 || n.indexOf("quisiera") >= 0 || n.indexOf("busco") >= 0;
+  var info = n.indexOf("info") >= 0 || n.indexOf("informacion") >= 0 || n.indexOf("asesoramiento") >= 0 || n.indexOf("presupuesto") >= 0;
   var prod = n.indexOf("producto") >= 0 || n.indexOf("combo") >= 0;
+
+  // el mensaje tipico que trae la publicidad: "Hola! Quiero mas informacion"
+  if (pide && info) return true;
+
+  // frases cortas pidiendo informacion
+  if (info && n.length <= 45) return true;
+
   return pide && info && prod;
+}
+
+function saludoInstagram(publicacion) {
+  var msg = "¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.";
+  if (publicacion) msg += "\n\nVi que llegaste desde la publicación *" + publicacion + "*.";
+  msg += "\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *Smart Watch*, *Cámara WiFi*) y te paso precio y disponibilidad enseguida.";
+  return msg;
 }
 
 var IG_WELCOME = '¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n¿Viste algún producto o combo en particular que te haya interesado? Contame cuál (por ej. *Smart Watch*, *Cámara WiFi*) y te paso precio y disponibilidad enseguida.';
@@ -1773,7 +1789,7 @@ app.get("/reset-sim", async function (req, res) {
 });
 
 async function processMessage(from, userText) {
-  var text = userText.toLowerCase().trim();
+  var text = normTxt(userText).replace(/^[^a-z0-9]+/, "").trim();
   var stateObj = userStates.get(from) || { state: "START", data: {} };
 
   // despedida del cliente: cerramos con un mensaje calido
@@ -1825,10 +1841,12 @@ async function processMessage(from, userText) {
   }
 
   // lead que llega desde una publicidad de Instagram
-  if (isInstagramLead(userText)) {
-    userStates.set(from, { state: "CONV", data: { origen: "instagram" } });
+  var refPublicidad = referralPorTelefono.get(String(from)) || "";
+  var esPrimerMensaje = !stateObj.state || stateObj.state === "START";
+  if (isInstagramLead(userText) || (refPublicidad && esPrimerMensaje)) {
+    userStates.set(from, { state: "CONV", data: { origen: "instagram", publicacion: refPublicidad } });
     crearSeguimiento(from, userText);
-    return { msg: IG_WELCOME };
+    return { msg: saludoInstagram(refPublicidad) };
   }
   // si estaba pendiente de seguimiento y respondio, se cancela
   if (igPending.has(from)) {
@@ -2082,7 +2100,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "buscar-avisos-1";
+var BUILD_TAG = "lead-publicidad-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

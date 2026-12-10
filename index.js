@@ -29,11 +29,11 @@ var CAMERAS_MENU = 'Genial! Elegiste *Camaras de seguridad* 📷. Cuantas camara
 
 var PRICE_CLOSING = "\n\nc. ↩️ Volver al menu anterior\n\nd. 👋 Finalizar conversacion";
 
-var INTERESTED_MSG = 'Eligio la opcion "a" *Me interesa*, seguir el cierre del presupuesto con una persona. Para el seguimiento con nuestro personal deberas esperar al horario de atencion, que es de *lunes a viernes de 09:00 a 13:00*. Ni bien lea su solicitud le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias';
+var INTERESTED_MSG = 'Eligio la opcion "a" *Me interesa*, seguir el cierre del presupuesto con una persona. Para el seguimiento con nuestro personal deberas esperar al horario de atencion, que es de *lunes a viernes de 9 a 18*. Ni bien lea su solicitud le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias';
 
-var NOT_INTERESTED_CLOSE = 'Entendido!! Cualquier cosa te podes volver a comunicar conmigo con un *"hola Cesy"* o con nuestro personal que estan de *lunes a sabado de 09:00 a 13:00*. Doy por finalizada la conversacion, que termine bien su dia! 👋';
+var NOT_INTERESTED_CLOSE = 'Entendido!! Cualquier cosa te podes volver a comunicar conmigo con un *"hola Cesy"* o con nuestro personal que estan de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. Doy por finalizada la conversacion, que termine bien su dia! 👋';
 
-var NO_THANKS_CLOSE = 'Entendido!! Cualquier cosa te podes volver a comunicar conmigo con un *"hola Cesy"* o con nuestro personal que estan de *lunes a sabado de 09:00 a 13:00*. Doy por finalizada la conversacion, que termine bien su dia! 👋';
+var NO_THANKS_CLOSE = 'Entendido!! Cualquier cosa te podes volver a comunicar conmigo con un *"hola Cesy"* o con nuestro personal que estan de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. Doy por finalizada la conversacion, que termine bien su dia! 👋';
 
 var FINALIZAR_MSG = 'Entendido!! Cualquier cosa te podes volver a comunicar conmigo con un *"hola Cesy"* y con gusto te ayudo. Doy por finalizada la conversacion, que termines muy bien tu dia! 👋';
 
@@ -239,7 +239,7 @@ function buildAvailabilityMsg(slots, eventType) {
   var typeEmoji = eventType === "trabajo" ? "🔧" : "📋";
   
   if (!slots || slots.length === 0) {
-    return 'No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a sabado de 09:00 a 13:00* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion';
+    return 'No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a viernes de 9 a 18 y sabados de 9 a 13* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion';
   }
   
   var letters = "abcdefghijklmnopqrstuvwxyz";
@@ -506,7 +506,7 @@ function esConsultaEnvio(t) {
 // ============ DERIVACION A UNA PERSONA ============
 var HANDOFF_OFFER = 'Esa consulta te la puede responder mejor una persona del equipo 😊 ¿Querés que le pida a alguien de *Systecam* que te contacte?\n\na. ✅ Sí, que me contacten\n\nb. 👋 No, gracias';
 
-var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a sábado de 09:00 a 13:00*. ¡Gracias por escribirnos!';
+var HANDOFF_DONE = '¡Listo! Ya le avisé al equipo de *Systecam* 📩 Te van a escribir a este mismo número. Nuestro horario de atención es de *lunes a viernes de 9 a 18 y sábados de 9 a 13*. ¡Gracias por escribirnos!';
 
 var INTENT_COMPRA = ["lo quiero", "la quiero", "lo compro", "la compro", "me lo llevo", "me la llevo", "quiero comprarlo", "quiero comprarla", "quiero ese", "quiero esa", "como pago", "como lo pago", "como la pago", "donde pago", "como abono", "transferencia", "mercado pago", "cerramos", "lo llevo", "quiero cerrar"];
 
@@ -851,6 +851,85 @@ function esConsultaZonaInterior(t) {
   return zona && accion;
 }
 
+function esConsultaUbicacion(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var patrones = ["de donde son", "donde son", "donde estan", "donde quedan", "donde se ubican", "ubicacion", "de que zona", "que zona", "donde tienen el local", "son de capital", "son de buenos aires"];
+  for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
+  return false;
+}
+
+function esPidePersonaPorNombre(t) {
+  var n = normTxt(t || "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!n) return false;
+  var nombres = ["gabi", "gabriela", "gabriel", "agustin", "karen"];
+  var tiene = false;
+  for (var i = 0; i < nombres.length; i++) { if (n.indexOf(nombres[i]) >= 0) { tiene = true; break; } }
+  if (!tiene) return false;
+  return n.length <= 30 || n.indexOf("hablar") >= 0 || n.indexOf("pasame") >= 0 || n.indexOf("me atendio") >= 0 || n.indexOf("quiero") >= 0 || n.indexOf("hola") >= 0;
+}
+
+function esConsultaPlazoEntrega(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("tiempo de entrega") >= 0;
+  var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0;
+  return cuando && llega;
+}
+
+function esConsultaDebito(t) {
+  var n = normTxt(t || "");
+  return n.indexOf("debito") >= 0 || n.indexOf("tarjeta de debito") >= 0;
+}
+
+function esConsultaOriginales(t) {
+  var n = normTxt(t || "");
+  return n.indexOf("original") >= 0 || n.indexOf("originales") >= 0 || n.indexOf("trucho") >= 0 || n.indexOf("replica") >= 0 || n.indexOf("son de marca") >= 0;
+}
+
+function esConsultaCatalogo(t) {
+  var n = normTxt(t || "");
+  return n.indexOf("catalogo") >= 0 || n.indexOf("me pasas los productos") >= 0 || n.indexOf("lista de productos") >= 0 || n.indexOf("que productos tienen") >= 0 || n.indexOf("que tienen para vender") >= 0;
+}
+
+function esConsultaMasEconomico(t) {
+  var n = normTxt(t || "");
+  var barato = n.indexOf("mas economico") >= 0 || n.indexOf("algo economico") >= 0 || n.indexOf("algo barato") >= 0 || n.indexOf("mas barato") >= 0 || n.indexOf("opcion economica") >= 0 || n.indexOf("no tengo mucho presupuesto") >= 0;
+  return barato;
+}
+
+function esConsultaRecomendacion(t) {
+  var n = normTxt(t || "");
+  var pide = n.indexOf("me recomendas") >= 0 || n.indexOf("me recomiendas") >= 0 || n.indexOf("que me conviene") >= 0 || n.indexOf("cual me conviene") >= 0 || n.indexOf("asesorame") >= 0 || n.indexOf("que me sugeris") >= 0 || n.indexOf("que me aconsejas") >= 0;
+  return pide;
+}
+
+function esConsultaAppCelular(t) {
+  var n = normTxt(t || "");
+  var celular = n.indexOf("celular") >= 0 || n.indexOf("telefono") >= 0 || n.indexOf("app") >= 0 || n.indexOf("aplicacion") >= 0 || n.indexOf("remoto") >= 0;
+  var ver = n.indexOf("se ve") >= 0 || n.indexOf("puedo ver") >= 0 || n.indexOf("ver desde") >= 0 || n.indexOf("controlar") >= 0 || n.indexOf("mirar") >= 0 || n.indexOf("acceder") >= 0;
+  return celular && ver;
+}
+
+function esConsultaMantenimiento(t) {
+  var n = normTxt(t || "");
+  return n.indexOf("mantenimiento") >= 0 || n.indexOf("service") >= 0 || n.indexOf("servicio tecnico") >= 0 || n.indexOf("reparan") >= 0 || n.indexOf("arreglan") >= 0;
+}
+
+function esConsultaHorario(t) {
+  var n = normTxt(t || "");
+  var dia = n.indexOf("sabado") >= 0 || n.indexOf("sabados") >= 0 || n.indexOf("domingo") >= 0 || n.indexOf("domingos") >= 0 || n.indexOf("horario") >= 0 || n.indexOf("a que hora") >= 0 || n.indexOf("abren") >= 0 || n.indexOf("atienden") >= 0 || n.indexOf("estan abiertos") >= 0;
+  return dia;
+}
+
+function esConsultaStockGenerica(t) {
+  var n = normTxt(t || "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!n || n.length > 40) return false;
+  var patrones = ["hay stock", "tenes stock", "tienen stock", "tiene stock", "hay disponibilidad", "tenes disponibilidad", "tienen disponibilidad", "esta disponible", "sigue disponible", "hay algo disponible", "que stock tienen", "que stock tenes"];
+  for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
+  return false;
+}
+
 function esConsultaCuotas(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -987,10 +1066,110 @@ async function handleConversational(from, userText, data) {
     await notificarEquipo(from, userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', true);
     var cierre = '¡Genial! 🎉 Podes finalizar la compra';
     if (data.ultimoProducto) cierre += ' del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
-    cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a sábado de 09:00 a 13:00).';
+    cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a viernes de 9 a 18 y sábados de 9 a 13).';
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // ubicacion de la empresa (respuesta validada)
+  if (esConsultaUbicacion(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "ubicacion (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Estamos en zona norte: Florida, Vicente López 😊" };
+  }
+
+  // piden a alguien del equipo por su nombre (respuesta validada)
+  if (esPidePersonaPorNombre(userText)) {
+    data.noMatch = 0;
+    data.cierrePendiente = true;
+    data.cierrePorFallback = false;
+    data.ultimaConsulta = userText;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "¿Querés que te derive con alguien del staff?\n\n1) Hablar con alguien del staff\n2) Finalizar la conversación" };
+  }
+
+  // plazo de entrega (respuesta validada)
+  if (esConsultaPlazoEntrega(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "plazo de entrega (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Despachamos en el día o al siguiente, una vez concretada la compra. Después puede demorar uno o dos días más, eso depende de la empresa que elijas: Andreani o Correo Argentino. En moto privada llega el mismo día 😊" };
+  }
+
+  // pago con debito (respuesta validada)
+  if (esConsultaDebito(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "medios de pago: debito (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Aceptamos todos los medios de pago 😊 Podés hacerlo por nuestra Tienda Nube con cualquier tarjeta de crédito o débito, o de forma privada con nosotros por Mercado Pago." };
+  }
+
+  // productos originales (respuesta validada)
+  if (esConsultaOriginales(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "originalidad de los productos (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Todos los productos que ofrecemos y vendemos son de marcas originales: *Soul*, *Ezviz* y *Hikvision* 😊" };
+  }
+
+  // catalogo completo (respuesta validada)
+  if (esConsultaCatalogo(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "catalogo (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "\n\nAhí filtrás por marca y ves todos los productos, con imágenes, descripciones completas y precio 😊" };
+  }
+
+  // opcion mas economica (respuesta validada)
+  if (esConsultaMasEconomico(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "opcion mas economica (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "\n\nAhí filtrás por marca y ves todos los productos con precio, así encontrás la opción que mejor se ajuste 😊" };
+  }
+
+  // pide recomendacion segun su necesidad: se deriva a un tecnico (respuesta validada)
+  if (esConsultaRecomendacion(userText)) {
+    data.noMatch = 0;
+    await notificarEquipo(from, "Pidio asesoramiento para elegir el producto: \"" + String(userText).slice(0, 200) + "\"", "asesoramiento tecnico", false);
+    data.cierrePendiente = true;
+    data.cierrePorFallback = true;
+    data.ultimaConsulta = userText;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Para este tipo de consulta es mejor que te asesore un técnico especializado, así encontrás el producto que realmente necesitás sin gastar de más 😊\n\n" + CIERRE_PREGUNTA };
+  }
+
+  // ver desde el celular / app (respuesta validada)
+  if (esConsultaAppCelular(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "acceso desde el celular (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, toda la línea de cámaras WiFi de *Ezviz* se ve desde la app del celular 😊" };
+  }
+
+  // mantenimiento y service (respuesta validada)
+  if (esConsultaMantenimiento(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "mantenimiento y service (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, realizamos tareas de mantenimiento y servicio técnico de los trabajos que hicimos nosotros 😊" };
+  }
+
+  // horario de atencion (respuesta validada)
+  if (esConsultaHorario(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "horario de atencion (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Atendemos de *lunes a viernes de 9 a 18* y los *sábados de 9 a 13* 😊" };
+  }
+
+  // consulta de stock sin decir que producto (respuesta validada)
+  if (esConsultaStockGenerica(userText)) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Decime qué producto te interesa: *marca y modelo* y te confirmo stock enseguida 😊" };
   }
 
   // medios de pago en cuotas (respuesta validada por el equipo)
@@ -1039,7 +1218,7 @@ async function handleConversational(from, userText, data) {
     if (data.ultimaConsulta && data.ultimaConsulta !== userText) detallePersona += ' | Venia consultando: "' + String(data.ultimaConsulta).slice(0, 200) + '"';
     await notificarEquipo(from, detallePersona, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
-    return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
+    return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13 😊" };
   }
 
   // intento de negociar precio o pedir descuentos: no se negocia, se deriva
@@ -1478,7 +1657,7 @@ var STATES = {
   },
 
   CORP_MONITOREO_PROPOSAL: {
-    msg: 'Genial! Te envio ahora mismo la *propuesta completa del servicio de Monitoreo de Estado* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a sabado de 09:00 a 13:00*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
+    msg: 'Genial! Te envio ahora mismo la *propuesta completa del servicio de Monitoreo de Estado* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     sendPDF: true,
     pdfUrl: "https://media.base44.com/files/public/6a62196e2adcb0256123773e/da696fa76_Monitoreodeestado.pdf",
     pdfName: "Systecam-Monitoreo-de-Estado.pdf",
@@ -1521,7 +1700,7 @@ var STATES = {
   CONTROL: { msg: equipmentPriceMsg("d", "un control de acceso", "169.400"), next: { a: "INTERESTED", b: "NOT_INTERESTED", c: "EQUIPMENT", d: "END_FINALIZAR" } },
   
   MULTI: {
-    msg: 'Genial, elegiste la opcion "e." *Presupuesto por mas de una opcion*. En ese caso voy a tener que derivar tu consulta a nuestro personal. Te comento los horarios de atencion: *lunes a sabado de 09:00 a 13:00*.\n\na. ✅ Me interesa, seguir el cierre del presupuesto con una persona\n\nb. ❌ No me interesa' + PRICE_CLOSING,
+    msg: 'Genial, elegiste la opcion "e." *Presupuesto por mas de una opcion*. En ese caso voy a tener que derivar tu consulta a nuestro personal. Te comento los horarios de atencion: *lunes a viernes de 9 a 18 y sabados de 9 a 13*.\n\na. ✅ Me interesa, seguir el cierre del presupuesto con una persona\n\nb. ❌ No me interesa' + PRICE_CLOSING,
     next: { a: "INTERESTED", b: "NOT_INTERESTED", c: "EQUIPMENT", d: "END_FINALIZAR" }
   },
 
@@ -1536,7 +1715,7 @@ var STATES = {
   },
 
   SPORT_PROPOSAL: {
-    msg: 'Genial! Te envio ahora mismo la *propuesta completa de Systecam Sport* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a sabado de 09:00 a 13:00*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
+    msg: 'Genial! Te envio ahora mismo la *propuesta completa de Systecam Sport* 📄. Cualquier consulta adicional, nuestro equipo esta disponible de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. Te puedo ayudar con algo mas?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     sendPDF: true,
     pdfUrl: "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/f52ed92fd_75821fdc8_SYSTECAM_Sport_Propuesta_Comercial_2026.pdf",
     pdfName: "Systecam-Sport-Propuesta-Comercial.pdf",
@@ -1582,7 +1761,7 @@ var STATES = {
   },
 
   TALK_PERSON: {
-    msg: 'Bien, elegiste la opcion "d." *Hablar con una persona* 👤. Para poder comunicarte con nuestro personal deberas esperar al horario de atencion, que es de *lunes a sabados de 09:00 a 13:00*. Ni bien lea su consulta le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
+    msg: 'Bien, elegiste la opcion "d." *Hablar con una persona* 👤. Para poder comunicarte con nuestro personal deberas esperar al horario de atencion, que es de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. Ni bien lea su consulta le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     next: { a: "START", b: "END_NO_THANKS" }
   },
 
@@ -1591,7 +1770,7 @@ var STATES = {
     next: { a: "CONFIRM_MAIN", b: "END_NO_THANKS" }
   },
   INTERESTED_TECH: {
-    msg: 'Eligio la opcion "a" *Me interesa*, seguir el cierre del presupuesto con una persona. Para el seguimiento con nuestro personal deberas esperar al horario de atencion, que es de *lunes a viernes de 09:00 a 13:00*. Ni bien lea su solicitud le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
+    msg: 'Eligio la opcion "a" *Me interesa*, seguir el cierre del presupuesto con una persona. Para el seguimiento con nuestro personal deberas esperar al horario de atencion, que es de *lunes a viernes de 9 a 18*. Ni bien lea su solicitud le daran una respuesta. Te puedo ayudar con otra consulta?\n\na. 🏠 Si, volver al menu principal\n\nb. 👋 No, gracias',
     next: { a: "CONFIRM_MAIN", b: "END_NO_THANKS" }
   },
   NOT_INTERESTED: {
@@ -1623,7 +1802,7 @@ var STATES = {
   },
 
   CORP_WEEKEND: {
-    msg: 'Entendido!! En ese caso dejo asentado tu solicitud y la confirmacion para esos dias te la dara nuestro personal que atiende de *09:00 a 13:00 de lunes a sabados* 📞. Te puedo ayudar con otra consulta?\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion',
+    msg: 'Entendido!! En ese caso dejo asentado tu solicitud y la confirmacion para esos dias te la dara nuestro personal que atiende de *lunes a viernes de 9 a 18 y sabados de 9 a 13* 📞. Te puedo ayudar con otra consulta?\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion',
     next: { a: "CORP_IDENTIFIED", b: "END_FINALIZAR" }
   },
 
@@ -1967,7 +2146,7 @@ async function processMessage(from, userText) {
       if (datosCierre.ultimaConsulta) detalleOpcion += ' | Venia consultando: "' + String(datosCierre.ultimaConsulta).slice(0, 200) + '"';
       userStates.set(from, { state: "CONV", data: datosCierre });
       await notificarEquipo(from, detalleOpcion, datosCierre.ultimoProducto || "", !datosCierre.cierrePorFallback);
-      return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
+      return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13 😊" };
     }
     if (quiereFinalizar) {
       datosCierre.cierrePendiente = false;
@@ -2118,7 +2297,7 @@ async function processMessage(from, userText) {
           userStates.set(from, { state: currentState, data: data });
           return { msg: buildAvailabilityMsg(data.slots, eventType) };
         } else {
-          return { msg: "No hay mas fechas disponibles en las proximas dos semanas. Por favor comunicate con nuestro personal de *lunes a sabado de 09:00 a 13:00*. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
+          return { msg: "No hay mas fechas disponibles en las proximas dos semanas. Por favor comunicate con nuestro personal de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
         }
       }
       
@@ -2169,10 +2348,10 @@ async function processMessage(from, userText) {
           var dayWord = bookedDates.length === 1 ? "el" : "los";
           var dateList = bookedDates.join(", ");
           var extraInfo = bookedDates.length === 1 ? "" : " (" + bookedDates.length + " dias)";
-          var bookedMsg = 'Listo!! Quedo agendado para ' + dayWord + ' *' + dateList + '*' + extraInfo + '. Te enviamos la invitacion al calendario y un email de confirmacion. Si necesitas modificar algo, nuestro personal lo atendera de *lunes a sabado de 09:00 a 13:00*. 📅\n\nTe puedo ayudar con otra consulta?\n\na. 🏠 Volver al menu principal\n\nb. 👋 Finalizar conversacion';
+          var bookedMsg = 'Listo!! Quedo agendado para ' + dayWord + ' *' + dateList + '*' + extraInfo + '. Te enviamos la invitacion al calendario y un email de confirmacion. Si necesitas modificar algo, nuestro personal lo atendera de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. 📅\n\nTe puedo ayudar con otra consulta?\n\na. 🏠 Volver al menu principal\n\nb. 👋 Finalizar conversacion';
           return { msg: bookedMsg };
         } else {
-          return { msg: "Hubo un problema al agendar. Por favor comunicate con nuestro personal de *lunes a sabado de 09:00 a 13:00*. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
+          return { msg: "Hubo un problema al agendar. Por favor comunicate con nuestro personal de *lunes a viernes de 9 a 18 y sabados de 9 a 13*. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
         }
       }
       
@@ -2185,7 +2364,7 @@ async function processMessage(from, userText) {
     userStates.set(from, { state: currentState, data: data });
     
     if (data.slots.length === 0) {
-      return { msg: "No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a sabado de 09:00 a 13:00* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
+      return { msg: "No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a viernes de 9 a 18 y sabados de 9 a 13* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
     }
     
     return { msg: buildAvailabilityMsg(data.slots, eventType) };
@@ -2230,7 +2409,7 @@ async function processMessage(from, userText) {
           userStates.set(from, { state: nextState, data: data });
           
           if (data.slots.length === 0) {
-            return { msg: "No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a sabado de 09:00 a 13:00* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
+            return { msg: "No tengo fechas disponibles en este momento. Por favor comunicate con nuestro personal de *lunes a viernes de 9 a 18 y sabados de 9 a 13* y te ayudaran a coordinar. 📞\n\na. ↩️ Volver al menu anterior\n\nb. 👋 Finalizar conversacion" };
           }
           
           return { msg: buildAvailabilityMsg(data.slots, eventType2) };
@@ -2259,7 +2438,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "no-texto-1";
+var BUILD_TAG = "diccionario-completo-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2415,8 +2594,7 @@ app.post("/webhook", async function(req, res) {
           if (!dNoTexto.noTextoAvisado) {
             dNoTexto.noTextoAvisado = true;
             userStates.set(from, { state: estNoTexto.state || "CONV", data: dNoTexto });
-            var queEs = msgType === "audio" ? "audios" : (msgType === "image" ? "imagenes" : (msgType === "sticker" ? "stickers" : "archivos"));
-            await sendWhatsApp(from, "No puedo escuchar " + queEs + " por acá 🙏 Contame por escrito qué producto te interesa y te paso precio y stock al toque.");
+            await sendWhatsApp(from, "Solo puedo responder preguntas escritas 😊 ¿Querés que te derive con alguien del staff?\n\n1) Hablar con alguien del staff\n2) Finalizar la conversación");
             await avisarNoRespondido(from, "[" + msgType + "]", "mando un mensaje que no es texto (" + msgType + ")");
           }
         } catch (e) {

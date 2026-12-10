@@ -651,6 +651,7 @@ async function enviarPlantillaAviso(to, tel, consulta, producto) {
 var AVISOS_CLAVE = "avisos_grupo";
 var modoSilencioso = false;
 var referralPorTelefono = new Map();
+var referralDetalle = new Map();
 
 async function leerAvisos() {
   try {
@@ -703,9 +704,28 @@ async function encolarAviso(texto) {
   }
 }
 
+function textoPublicacion(from) {
+  var d = referralDetalle.get(String(from));
+  if (!d) return referralPorTelefono.get(String(from)) || "";
+  var t = d.titulo || "";
+  if (!t && d.post) t = "anuncio " + d.post;
+  return t;
+}
+
+function detallePublicacionAviso(from) {
+  var d = referralDetalle.get(String(from));
+  var lineas = [];
+  var titulo = textoPublicacion(from);
+  lineas.push("Publicacion: " + (titulo || "sin dato"));
+  if (d && d.cuerpo) lineas.push("Texto del anuncio: \"" + d.cuerpo + "\"");
+  if (d && d.tipo) lineas.push("Tipo de anuncio: " + d.tipo + (d.post ? " (" + d.post + ")" : ""));
+  if (d && d.url && d.url.indexOf("wa.me") < 0) lineas.push("Link del anuncio: " + d.url);
+  return lineas.join("\n");
+}
+
 async function notificarEquipo(from, consulta, producto, quiereComprar) {
   var titulo = quiereComprar ? '🔥 *Quiere comprar*' : '📩 *Consulta para derivar*';
-  var publicacion = referralPorTelefono.get(String(from)) || "";
+  var publicacion = textoPublicacion(from);
   var aviso = titulo + '\n\n📱 ' + from + '\n💬 "' + (consulta || "") + '"';
   if (publicacion) aviso += '\n📣 Vino de la publicacion: ' + publicacion;
   if (producto) aviso += '\n🛒 Estaba viendo: ' + producto;
@@ -713,9 +733,12 @@ async function notificarEquipo(from, consulta, producto, quiereComprar) {
   // aviso en texto simple para el grupo del equipo
   var avisoGrupo = (quiereComprar ? 'QUIERE COMPRAR' : 'CONSULTA PARA DERIVAR') + '\n';
   avisoGrupo += 'Telefono: ' + from + '\n';
-  avisoGrupo += 'Publicacion: ' + (publicacion || 'sin dato') + '\n';
+  avisoGrupo += detallePublicacionAviso(from) + '\n';
   avisoGrupo += 'Consulta: ' + (consulta || 'sin detalle') + '\n';
   avisoGrupo += 'Producto: ' + (producto || 'no especificado');
+  var estadoLead = userStates.get(String(from));
+  var ultimaResp = estadoLead && estadoLead.data && estadoLead.data.ultimaRespuesta;
+  if (ultimaResp) avisoGrupo += '\nUltima respuesta del bot: "' + String(ultimaResp).slice(0, 300) + '"';
   await encolarAviso(avisoGrupo);
   // los avisos van al grupo del equipo (workflow "Avisos de consultas al grupo").
   // Si algun dia hay que volver a mandarlos por WhatsApp a cada numero, poner esto en true.
@@ -870,7 +893,9 @@ async function handleConversational(from, userText, data) {
   if (data.handoffOffered) {
     var r = normTxt(userText).trim();
     if (/^(a|si|sí|dale|ok|oka|de una|quiero|por favor|si por favor|si gracias)$/.test(r)) {
-      await notificarEquipo(from, data.ultimaConsulta || userText, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
+      var detalleHandoff = 'Eligio: "Que lo contacte una persona del equipo"';
+      if (data.ultimaConsulta) detalleHandoff += ' | Venia consultando: "' + String(data.ultimaConsulta).slice(0, 200) + '"';
+      await notificarEquipo(from, detalleHandoff, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
       userStates.set(from, { state: "END_NO_THANKS", data: {} });
       return { msg: HANDOFF_DONE };
     }
@@ -1806,8 +1831,10 @@ async function processMessage(from, userText) {
     var quiereFinalizar = /^(2|dos|no|nop|nope|finalizar|terminar|nada|nada mas)/.test(rCierre);
     if (quiereRepresentante) {
       datosCierre.cierrePendiente = false;
+      var detalleOpcion = 'Eligio la opcion 1: "Que me hable un representante"';
+      if (datosCierre.ultimaConsulta) detalleOpcion += ' | Venia consultando: "' + String(datosCierre.ultimaConsulta).slice(0, 200) + '"';
       userStates.set(from, { state: "CONV", data: datosCierre });
-      await notificarEquipo(from, userText, datosCierre.ultimoProducto || "", !datosCierre.cierrePorFallback);
+      await notificarEquipo(from, detalleOpcion, datosCierre.ultimoProducto || "", !datosCierre.cierrePorFallback);
       return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a sábado de 09:00 a 13:00 😊" };
     }
     if (quiereFinalizar) {
@@ -2100,7 +2127,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "lead-publicidad-1";
+var BUILD_TAG = "aviso-contexto-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2225,11 +2252,19 @@ app.post("/webhook", async function(req, res) {
     // referencia de la publicacion de Instagram/Facebook (cuando el cliente llega desde un anuncio)
     if (message.referral) {
       var ref = message.referral;
-      var etiqueta = ref.headline || ref.source_url || ref.source_id || ref.ads_context_data && ref.ads_context_data.ad_title || "";
-      if (etiqueta) {
-        referralPorTelefono.set(String(from), String(etiqueta).slice(0, 160));
-        console.log("Referral de " + from + ": " + etiqueta);
-      }
+      var ctx = ref.ads_context_data || {};
+      var etiqueta = ref.headline || ctx.ad_title || ref.source_id || "";
+      var detalle = {
+        titulo: String(etiqueta || "").slice(0, 160),
+        cuerpo: String(ref.body || ctx.ad_body || "").slice(0, 200),
+        url: String(ref.source_url || "").slice(0, 300),
+        tipo: String(ref.source_type || "").slice(0, 40),
+        post: String(ctx.post_id || ref.source_id || "").slice(0, 60),
+        clid: String(ref.ctwa_clid || "").slice(0, 80)
+      };
+      referralDetalle.set(String(from), detalle);
+      if (etiqueta) referralPorTelefono.set(String(from), detalle.titulo);
+      console.log("Referral de " + from + ": " + JSON.stringify(detalle));
     }
     // se registra todo lo que entra, sea texto o no (sirve para codigos de verificacion)
     var crudo = userText || ("[" + msgType + "] " + JSON.stringify(message).slice(0, 600));
@@ -2254,6 +2289,15 @@ app.post("/webhook", async function(req, res) {
     }
 
     var result = await processMessage(from, userText);
+    // se guarda el hilo (consulta del cliente + respuesta del bot) para que el aviso al grupo lo incluya
+    try {
+      var estHilo = userStates.get(from);
+      if (estHilo && estHilo.data) {
+        estHilo.data.ultimaConsulta = String(userText || "").slice(0, 300);
+        estHilo.data.ultimaRespuesta = String((result && result.msg) || "").slice(0, 300);
+        userStates.set(from, estHilo);
+      }
+    } catch (e) { console.error("guardar hilo:", e.message); }
     if (result && result.msg) {
       console.log("RESP a " + from + ": " + String(result.msg).slice(0, 600));
       await sendWhatsApp(from, result.msg);

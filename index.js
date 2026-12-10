@@ -2053,7 +2053,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "derivar-seguro-2";
+var BUILD_TAG = "encolar-manual-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2090,6 +2090,14 @@ app.get("/test-lead", async function (req, res) {
   });
   await guardarSeguimientos(d.id, d.lista);
   res.json({ ok: true, total: d.lista.length });
+});
+
+app.get("/encolar", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var texto = String(req.query.texto || "");
+  if (!texto) return res.status(400).json({ error: "falta texto" });
+  await encolarAviso(texto);
+  res.json({ ok: true });
 });
 
 app.get("/avisos", async function (req, res) {

@@ -2082,7 +2082,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sin-ruido-test-1";
+var BUILD_TAG = "buscar-avisos-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2136,6 +2136,11 @@ app.get("/avisos", async function (req, res) {
     for (var i = 0; i < d.lista.length; i++) d.lista[i].enviado = true;
     await guardarAvisos(d.id, d.lista);
     return res.json({ ok: true, marcados: d.lista.length });
+  }
+  var tel = String(req.query.tel || "");
+  if (tel) {
+    var encontrados = d.lista.filter(function (a) { return String(a.texto || "").indexOf(tel) >= 0; });
+    return res.json({ ok: true, encontrados: encontrados.length, avisos: encontrados });
   }
   var pend = d.lista.filter(function (a) { return !a.enviado; });
   res.json({ ok: true, hay: pend.length > 0, cantidad: pend.length, pendientes: pend });

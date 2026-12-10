@@ -1631,26 +1631,54 @@ async function handleSport(from, userText, data) {
   return salida;
 }
 
-async function avisarInteresPrecio(from, userText, resultado) {
+async function avisarConsulta(from, userText, resultado) {
   try {
     var msg = String((resultado && resultado.msg) || "");
     var bajo = msg.toLowerCase();
-    if (bajo.indexOf("precio") < 0) return;
     var st = userStates.get(from) || { data: {} };
     var d = st.data || {};
-    if (d.precioAvisado) return;
-    d.precioAvisado = true;
+    if (d.avisoConsultaEnviado) return;
+
+    var hayPrecio = bajo.indexOf("precio") >= 0;
+    var producto = d.ultimoProducto || "";
+    // si no identificamos producto ni hubo precio, no se avisa (saludos, charla suelta)
+    if (!hayPrecio && !producto) return;
+
+    d.avisoConsultaEnviado = true;
     var pub = referralPorTelefono.get(String(from)) || "";
-    var aviso = "PIDIO PRECIO (interes real, vino de publicidad)\n";
+    var titulo = hayPrecio
+      ? "PIDIO PRECIO (interes real, vino de publicidad)"
+      : "CONSULTA DE PRODUCTO";
+    var aviso = titulo + "\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
-    aviso += "Producto: " + (d.ultimoProducto || "sin dato") + "\n";
-    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"";
+    aviso += "Producto: " + (producto || "sin dato") + "\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    aviso += "Respuesta del bot: \"" + String(msg).slice(0, 220) + "\"";
     await encolarAviso(aviso);
   } catch (e) {
-    console.error("avisarInteresPrecio:", e.message);
+    console.error("avisarConsulta:", e.message);
   }
 }
+
+// simulador: corre un mensaje por el flujo y devuelve la respuesta sin mandar nada a WhatsApp
+app.get("/simular", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var tel = String(req.query.tel || "5491100000001");
+  var texto = String(req.query.texto || "");
+  try {
+    var r = await processMessage(tel, texto);
+    res.json({ ok: true, respuesta: (r && r.msg) || "", enviaPdf: !!(r && r.sendPDF) });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.get("/reset-sim", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  userStates.delete(String(req.query.tel || "5491100000001"));
+  res.json({ ok: true });
+});
 
 async function processMessage(from, userText) {
   var text = userText.toLowerCase().trim();
@@ -1751,7 +1779,7 @@ async function processMessage(from, userText) {
   // modo conversacional (productos)
   if (currentState === "CONV") {
     var resConv = await handleConversational(from, userText, data);
-    await avisarInteresPrecio(from, userText, resConv);
+    await avisarConsulta(from, userText, resConv);
     return resConv;
   }
 
@@ -1962,7 +1990,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cierre-fallback-1";
+var BUILD_TAG = "aviso-consulta-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

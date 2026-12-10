@@ -894,7 +894,9 @@ function esConsultaCatalogo(t) {
 
 function esConsultaMasEconomico(t) {
   var n = normTxt(t || "");
-  var barato = n.indexOf("mas economico") >= 0 || n.indexOf("algo economico") >= 0 || n.indexOf("algo barato") >= 0 || n.indexOf("mas barato") >= 0 || n.indexOf("opcion economica") >= 0 || n.indexOf("no tengo mucho presupuesto") >= 0;
+  var patrones = ["mas economico", "mas economicos", "mas economica", "mas economicas", "algo economico", "algo economicos", "algo economica", "algo economicas", "algo barato", "algo barata", "algo mas barato", "algo mas barata", "mas barato", "mas barata", "mas baratos", "mas baratas", "opcion economica", "opciones economicas", "no tengo mucho presupuesto", "presupuesto ajustado", "algo mas accesible", "mas accesible"];
+  var barato = false;
+  for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) { barato = true; break; } }
   return barato;
 }
 
@@ -2517,7 +2519,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "mas-economico-1";
+var BUILD_TAG = "mas-economico-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

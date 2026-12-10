@@ -996,7 +996,7 @@ async function handleConversational(from, userText, data) {
   // medios de pago en cuotas (respuesta validada por el equipo)
   if (esConsultaCuotas(userText)) {
     data.noMatch = 0;
-    data.ultimoProducto = "Tema: medios de pago en cuotas";
+    data.ultimoProducto = "medios de pago en cuotas (consulta general)";
     userStates.set(from, { state: "CONV", data: data });
     return { msg: "Sí, aceptamos tarjetas de crédito 😊 Los intereses los manejan las entidades bancarias o de cobro, y en el momento te informamos cuántas cuotas podés hacer y qué porcentaje de interés tiene." };
   }
@@ -1004,7 +1004,7 @@ async function handleConversational(from, userText, data) {
   // local o showroom (respuesta validada por el equipo)
   if (esConsultaLocal(userText)) {
     data.noMatch = 0;
-    data.ultimoProducto = "Tema: local o showroom";
+    data.ultimoProducto = "local o showroom (consulta general)";
     userStates.set(from, { state: "CONV", data: data });
     return { msg: "Por ahora tenemos el local cerrado y trabajamos solo con envíos 😊" };
   }
@@ -1012,7 +1012,7 @@ async function handleConversational(from, userText, data) {
   // garantia (respuesta validada por el equipo)
   if (esConsultaGarantia(userText)) {
     data.noMatch = 0;
-    data.ultimoProducto = "Tema: garantia";
+    data.ultimoProducto = "garantia (consulta general)";
     userStates.set(from, { state: "CONV", data: data });
     return { msg: "Sí, tenés garantía de vendedor por *tres meses* con reposición inmediata. Pasados los tres meses rige la garantía del fabricante, que es de *un año*, pero ahí la reposición no es inmediata." };
   }
@@ -2259,7 +2259,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "cuotas-local-garantia-1";
+var BUILD_TAG = "cuotas-local-garantia-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

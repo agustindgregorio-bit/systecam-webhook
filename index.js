@@ -851,6 +851,34 @@ function esConsultaZonaInterior(t) {
   return zona && accion;
 }
 
+function esConsultaCuotas(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var patrones = ["cuota", "cuotas", "financiar", "financiacion", "financiado", "tarjeta de credito", "tarjetas de credito", "se puede pagar en partes", "pago en partes"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function esConsultaLocal(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var lugar = n.indexOf("local") >= 0 || n.indexOf("showroom") >= 0 || n.indexOf("tienda fisica") >= 0 || n.indexOf("direccion") >= 0 || n.indexOf("donde estan") >= 0 || n.indexOf("donde quedan") >= 0;
+  var ver = n.indexOf("ver") >= 0 || n.indexOf("ir") >= 0 || n.indexOf("pasar") >= 0 || n.indexOf("visitar") >= 0 || n.indexOf("conocer") >= 0 || n.indexOf("retirar") >= 0 || n.indexOf("tienen") >= 0 || n.indexOf("hay") >= 0;
+  return lugar && ver;
+}
+
+function esConsultaGarantia(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  var patrones = ["garantia", "garantias", "tiene garantia", "dan garantia", "cubre la garantia", "con garantia"];
+  for (var i = 0; i < patrones.length; i++) {
+    if (n.indexOf(patrones[i]) >= 0) return true;
+  }
+  return false;
+}
+
 function esPideRepresentante(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -963,6 +991,30 @@ async function handleConversational(from, userText, data) {
     data.handoffOffered = false;
     userStates.set(from, { state: "END_NO_THANKS", data: {} });
     return { msg: cierre };
+  }
+
+  // medios de pago en cuotas (respuesta validada por el equipo)
+  if (esConsultaCuotas(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "Tema: medios de pago en cuotas";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, aceptamos tarjetas de crédito 😊 Los intereses los manejan las entidades bancarias o de cobro, y en el momento te informamos cuántas cuotas podés hacer y qué porcentaje de interés tiene." };
+  }
+
+  // local o showroom (respuesta validada por el equipo)
+  if (esConsultaLocal(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "Tema: local o showroom";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Por ahora tenemos el local cerrado y trabajamos solo con envíos 😊" };
+  }
+
+  // garantia (respuesta validada por el equipo)
+  if (esConsultaGarantia(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "Tema: garantia";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, tenés garantía de vendedor por *tres meses* con reposición inmediata. Pasados los tres meses rige la garantía del fabricante, que es de *un año*, pero ahí la reposición no es inmediata." };
   }
 
   // marca que no trabajamos de linea (respuesta validada por el equipo)
@@ -2207,7 +2259,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "frases-nuevas-1";
+var BUILD_TAG = "cuotas-local-garantia-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

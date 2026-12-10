@@ -819,7 +819,8 @@ function expandirSinonimos(t) {
   var salida = [];
   for (var i = 0; i < partes.length; i++) {
     var w = partes[i];
-    salida.push(mapa[w] ? mapa[w] : w);
+    salida.push(w);
+    if (mapa[w] && mapa[w] !== w) salida.push(mapa[w]);
   }
   return salida.join(" ");
 }
@@ -2024,7 +2025,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sinonimos-2";
+var BUILD_TAG = "sinonimos-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

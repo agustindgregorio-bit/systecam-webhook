@@ -558,7 +558,19 @@ function scorePromo(pr, toksArr, rawNorm, productos) {
 // ============ ENVIOS ============
 var SHIPPING_MSG = '📦 El envío corre por cuenta del cliente y podés elegir cómo lo preferís:\n\n• *Andreani*\n• *Correo Argentino*\n• *Servicio privado de moto envío*\n\nCualquiera de las tres opciones va siempre por cuenta del cliente. ¿Querés que te ayude con algún producto en particular? 😊';
 
+// un mensaje larguisimo (una parrafada) no es una consulta de plazo ni de envio:
+// se evita contestar "Despachamos..." cuando el texto solo menciona la palabra entrega o envio
+function pareceConsultaCorta(t) {
+  var s = String(t || "").trim();
+  if (!s) return true;
+  if (s.length > 180) return false;
+  var palabras = s.split(/\s+/).filter(function (w) { return w.length > 0; });
+  if (palabras.length > 30) return false;
+  return true;
+}
+
 function esConsultaEnvio(t) {
+  if (!pareceConsultaCorta(t)) return false;
   var n = normTxt(t);
   var claves = ["envio", "envios", "enviar", "enviame", "envia", "envias", "enviamos", "mandan", "mandas", "mandame el envio", "mando", "despach", "correo", "andreani", "moto", "flete", "llega a", "me lo mandas", "me la mandas", "hacen envios"];
   for (var i = 0; i < claves.length; i++) {
@@ -966,6 +978,7 @@ function esPidePersonaPorNombre(t) {
 function esConsultaPlazoEntrega(t) {
   var n = normTxt(t || "");
   if (!n) return false;
+  if (!pareceConsultaCorta(t)) return false;
   var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("rapido") >= 0 || n.indexOf("rapida") >= 0 || n.indexOf("cuantos dias") >= 0 || n.indexOf("cuanto es el plazo") >= 0;
   var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("envian") >= 0 || n.indexOf("enviar") >= 0 || n.indexOf("envias") >= 0 || n.indexOf("envia") >= 0 || n.indexOf("mandan") >= 0 || n.indexOf("mandas") >= 0 || n.indexOf("manda") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("tarda") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("lo tengo") >= 0 || n.indexOf("lo tendria") >= 0 || n.indexOf("recibir") >= 0;
   var fecha = n.indexOf("antes del 24") >= 0 || n.indexOf("para el 24") >= 0 || n.indexOf("para el 25") >= 0 || n.indexOf("antes de navidad") >= 0 || n.indexOf("para navidad") >= 0 || n.indexOf("para las fiestas") >= 0 || n.indexOf("a tiempo") >= 0;
@@ -2832,7 +2845,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-primer-mensaje-1";
+var BUILD_TAG = "consulta-corta-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

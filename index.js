@@ -492,7 +492,32 @@ function esProductoParecido(a, b) {
   return false;
 }
 
-function scorePromo(pr, toksArr, rawNorm) {
+function productoPorDescripcion(productos, desc) {
+  var d = normTxt(desc || "").trim();
+  if (!d) return null;
+  for (var i = 0; i < (productos || []).length; i++) {
+    if (normTxt(productos[i].descripcion || "").trim() === d) return productos[i];
+  }
+  return null;
+}
+
+function modelosMencionados(pr, productos, toksArr) {
+  // cuenta cuantos productos del combo nombro el cliente por modelo (EVO900 no es EVO900 PLUS)
+  var n = 0;
+  var descs = [pr.producto_1_descripcion, pr.producto_2_descripcion];
+  for (var d = 0; d < descs.length; d++) {
+    var p = productoPorDescripcion(productos, descs[d]);
+    var mod = p ? normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "") : "";
+    if (mod.length < 3) continue;
+    for (var i = 0; i < toksArr.length; i++) {
+      var t = toksArr[i];
+      if (t.length >= 3 && coincideModelo(mod, t)) { n++; break; }
+    }
+  }
+  return n;
+}
+
+function scorePromo(pr, toksArr, rawNorm, productos) {
   var s = 0;
   var t = toks((pr.titulo || "") + " " + (pr.producto_1_descripcion || "") + " " + (pr.producto_2_descripcion || ""));
   var tjoin = t.join(" ");
@@ -502,16 +527,17 @@ function scorePromo(pr, toksArr, rawNorm) {
     else if (x.length >= 4 && coincideModelo(tjoin, x)) s += 8;
   }
   var flat = rawNorm.replace(/[^a-z0-9]/g, " ");
-  function mentioned(desc) {
-    // solo cuenta si el cliente nombro el modelo (token con numero), no la marca ni el tipo
+  function mentionedTipo(desc) {
     var pt = toks(desc || "");
     for (var j = 0; j < pt.length; j++) {
-      var w = pt[j];
-      if (w.length >= 3 && /[0-9]/.test(w) && coincideModelo(flat, w)) return true;
+      if (pt[j].length >= 4 && coincideModelo(flat, pt[j])) return true;
     }
     return false;
   }
-  if (mentioned(pr.producto_1_descripcion) && mentioned(pr.producto_2_descripcion)) s += 120;
+  var mm = modelosMencionados(pr, productos, toksArr);
+  if (mm >= 2) s += 120;
+  else if (mm === 1) s += 90;
+  else if (mentionedTipo(pr.producto_1_descripcion) && mentionedTipo(pr.producto_2_descripcion)) s += 40;
   return s;
 }
 
@@ -1519,7 +1545,7 @@ async function handleConversational(from, userText, data) {
 
   var bestPromo = null, bestPromoScore = 0;
   for (var i = 0; i < promos.length; i++) {
-    var ps = scorePromo(promos[i], toksArr, rawNorm);
+    var ps = scorePromo(promos[i], toksArr, rawNorm, productos);
     if (ps > bestPromoScore) { bestPromoScore = ps; bestPromo = promos[i]; }
   }
 
@@ -1532,8 +1558,13 @@ async function handleConversational(from, userText, data) {
 
   if (bestPromo && bestPromoScore >= 40 && bestPromoScore >= (scored.length ? scored[0].s : 0)) {
     data.noMatch = 0;
+    var modelosBest = modelosMencionados(bestPromo, productos, toksArr);
     var otrosCombos = promos.filter(function (pr) {
-      return pr !== bestPromo && scorePromo(pr, toksArr, rawNorm) >= bestPromoScore * 0.8;
+      if (pr === bestPromo) return false;
+      if (scorePromo(pr, toksArr, rawNorm, productos) < bestPromoScore * 0.8) return false;
+      // si el cliente nombro un modelo, el otro combo tiene que tener alguno de esos modelos
+      if (modelosBest > 0) return modelosMencionados(pr, productos, toksArr) > 0;
+      return true;
     });
     if (otrosCombos.length) {
       var todosCombos = [bestPromo].concat(otrosCombos);
@@ -2669,7 +2700,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combos-por-modelo-1";
+var BUILD_TAG = "combos-modelo-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

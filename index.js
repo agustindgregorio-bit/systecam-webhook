@@ -1121,6 +1121,12 @@ async function respuestaComboPropio(from, userText, data, soloSiArma) {
     }
 
     if (elegidos.length >= 2) {
+      var marcaBase = normTxt(elegidos[0].marca || "");
+      var mismaMarca = true;
+      for (var mi2 = 1; mi2 < elegidos.length; mi2++) {
+        if (normTxt(elegidos[mi2].marca || "") !== marcaBase) mismaMarca = false;
+      }
+      if (elegidos.length === 2 && mismaMarca) {
       // si esos mismos productos ya estan publicados como combo, se muestra ese combo
       var ids = elegidos.map(function (x) { return String(x.id); }).sort().join("|");
       var promos = filtrado.promos || [];
@@ -1149,6 +1155,24 @@ async function respuestaComboPropio(from, userText, data, soloSiArma) {
         msg += "\n\n¿Querés que lo cerremos? Podés hacerlo en la tienda online o con una persona del equipo 😊";
         recordarOpciones(from, elegidos.map(function (pr) { return { tipo: "producto", id: pr.id, titulo: pr.descripcion }; }));
         return { msg: msg, productosCombo: elegidos, total: total, suma: suma };
+      }
+      }
+
+      // tres o mas productos, o marcas distintas: se pasa el detalle con precios, sin descuento
+      var sumaQ = 0, lineasQ = [], completoQ = true;
+      for (var kq = 0; kq < elegidos.length; kq++) {
+        var prq = elegidos[kq];
+        if (!prq.precio) { completoQ = false; break; }
+        sumaQ += prq.precio;
+        lineasQ.push("• *" + prq.descripcion + "*" + (prq.modelo ? " (" + prq.modelo + ")" : "") + " - " + money(prq.precio));
+      }
+      if (completoQ && lineasQ.length) {
+        var msgQ = "Te paso el detalle de los productos que nombraste 😊\n\n" + lineasQ.join("\n");
+        msgQ += "\n\nTotal de lista: *" + money(sumaQ) + "*";
+        msgQ += "\n\nEl *10% de descuento* es el de los combos: aplica a dos productos de la misma marca. Decime cuáles dos querés combinar y te paso ese total.";
+        msgQ += "\n\nSi preferís, te contacta alguien del equipo para armarlo 😊";
+        recordarOpciones(from, elegidos.map(function (pr) { return { tipo: "producto", id: pr.id, titulo: pr.descripcion }; }));
+        return { msg: msgQ, productosCombo: elegidos, total: sumaQ };
       }
     }
 
@@ -2731,7 +2755,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combo-dos-productos-1";
+var BUILD_TAG = "combo-misma-marca-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

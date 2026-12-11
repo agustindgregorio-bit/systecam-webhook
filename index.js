@@ -2316,7 +2316,7 @@ function respuestasSport(texto) {
   }
 
   // precio y formas de pago (datos de la propuesta + lo que agrega Agustin)
-  if (tiene(["pago", "pagar", "cuota", "cuotas", "tarjeta", "efectivo", "descuento", "precio", "costo", "abono", "financiacion", "cuanto sale", "vale", "sale"])) {
+  if (tiene(["pago", "pagar", "cuota", "cuotas", "tarjeta", "efectivo", "descuento", "precio", "costo", "abono", "financiacion", "cuanto sale", "cuanto cuesta", "cuanto esta", "cuanto es", "cuanto val", "cuanto seria", "cuanto queda", "cuesta", "valor", "mensual", "por mes", "que precio"])) {
     var pago = "El servicio anual es de *" + SPORT_PRECIO + "* y se puede pagar en *12 cuotas con tarjeta sin interés* (precio promocional) o en *efectivo con un 10% de descuento adicional*. La cotización se toma al *dólar oficial Banco Nación* del momento del pago.";
     pago += "\n\nIncluye instalación base de *1 cancha* con 2 cámaras, equipamiento en comodato por 12 meses, app, soporte y mantenimiento.";
     if (beneficioSportVigente()) {
@@ -2857,7 +2857,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-parte-3";
+var BUILD_TAG = "sport-precio-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

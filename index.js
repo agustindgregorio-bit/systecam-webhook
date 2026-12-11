@@ -447,35 +447,82 @@ function rateAllowed(from) {
 }
 
 // barrera anti-bot: si un numero repite el mismo mensaje mas de 5 veces seguidas,
-// el bot deja de responderle y lo bloquea por 24 horas (se avisa una vez al grupo).
+// el bot deja de responderle para siempre y lo guarda en la lista de bloqueados (ADM).
 var REPETICIONES_MAX = 5;
-var BLOQUEO_MS = 24 * 3600000;
 var repetidos = new Map();
+var BLOQUEADOS_CLAVE = "numeros_bloqueados";
+var bloqueados = new Map();
+var bloqueadosId = null;
+var bloqueadosCargados = false;
 var MENSAJE_BLOQUEO = "Recib\u00ed el mismo mensaje muchas veces \u{1F605} Para no repetirme, te paso con una persona del equipo: escrib\u00ed *menu*.";
 
 function claveRepeticion(texto) {
   return normTxt(texto || "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+async function cargarBloqueados() {
+  if (bloqueadosCargados) return;
+  try {
+    var r = await fetch(ADM_REST + "ConfiguracionSistema?limit=200", { headers: authHeaders() });
+    var j = await r.json();
+    var arr = Array.isArray(j) ? j : (j.items || []);
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].clave === BLOQUEADOS_CLAVE) {
+        bloqueadosId = arr[i].id;
+        var lista = [];
+        try { lista = JSON.parse(arr[i].valor || "[]"); } catch (e) { lista = []; }
+        for (var k = 0; k < lista.length; k++) {
+          if (lista[k] && lista[k].tel) bloqueados.set(String(lista[k].tel), lista[k]);
+        }
+        break;
+      }
+    }
+    bloqueadosCargados = true;
+    console.log("Numeros bloqueados cargados: " + bloqueados.size);
+  } catch (e) {
+    console.error("cargarBloqueados:", e.message);
+  }
+}
+
+async function guardarBloqueados() {
+  try {
+    var lista = [];
+    bloqueados.forEach(function (v, tel) {
+      lista.push({ tel: String(tel), fecha: (v && v.fecha) || "", veces: (v && v.veces) || 0, motivo: String((v && v.motivo) || "").slice(0, 120) });
+    });
+    lista = lista.slice(-300);
+    var cuerpo = JSON.stringify({ clave: BLOQUEADOS_CLAVE, valor: JSON.stringify(lista) });
+    if (bloqueadosId) {
+      await fetch(ADM_REST + "ConfiguracionSistema/" + bloqueadosId, { method: "PUT", headers: authHeaders(), body: cuerpo });
+    } else {
+      var r = await fetch(ADM_REST + "ConfiguracionSistema", { method: "POST", headers: authHeaders(), body: cuerpo });
+      try { var j = await r.json(); if (j && j.id) bloqueadosId = j.id; } catch (e) { /* sin id se reintenta la proxima */ }
+    }
+  } catch (e) {
+    console.error("guardarBloqueados:", e.message);
+  }
+}
+
 function revisarRepeticion(from, userText) {
+  if (bloqueados.has(String(from))) return { accion: "bloqueado", veces: 0 };
   var clave = claveRepeticion(userText);
   if (!clave) return { accion: "seguir", veces: 0 };
-  var ahora = Date.now();
-  var reg = repetidos.get(from) || { texto: "", veces: 0, bloqueadoHasta: 0, avisado: false };
-  if (reg.bloqueadoHasta) {
-    if (ahora < reg.bloqueadoHasta) return { accion: "bloqueado", veces: reg.veces };
-    reg = { texto: "", veces: 0, bloqueadoHasta: 0, avisado: false };
-  }
+  var reg = repetidos.get(from) || { texto: "", veces: 0 };
   if (clave === reg.texto) reg.veces++;
   else { reg.texto = clave; reg.veces = 1; }
   if (reg.veces > REPETICIONES_MAX) {
-    reg.bloqueadoHasta = ahora + BLOQUEO_MS;
-    reg.avisado = false;
-    repetidos.set(from, reg);
+    repetidos.delete(from);
     return { accion: "bloquear", veces: reg.veces };
   }
   repetidos.set(from, reg);
   return { accion: "seguir", veces: reg.veces };
+}
+
+async function bloquearNumero(from, veces) {
+  var tel = String(from);
+  bloqueados.set(tel, { fecha: new Date().toISOString(), veces: veces, motivo: "repitio el mismo mensaje " + veces + " veces seguidas (posible bot)" });
+  await guardarBloqueados();
+  return tel;
 }
 
 function coincideModelo(s, t) {
@@ -2486,7 +2533,7 @@ async function avisarBloqueo(from, userText, veces) {
     var aviso = "NO PUDE RESPONDER (necesita atencion del equipo)\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
-    aviso += "Motivo: mando el mismo mensaje " + veces + " veces seguidas (posible bot o prueba automatica); el bot dejo de responder y lo bloqueo 24 horas\n";
+    aviso += "Motivo: mando el mismo mensaje " + veces + " veces seguidas (posible bot o prueba automatica); el bot dejo de responder y lo bloqueo de forma permanente\n";
     aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
     aviso += "Se le aviso al cliente que escriba menu para hablar con una persona.";
     await encolarAviso(aviso);
@@ -2908,7 +2955,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "anti-bot-1";
+var BUILD_TAG = "anti-bot-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3023,6 +3070,24 @@ app.get("/cron", async function (req, res) {
   res.json({ ok: true, dry: dry, total: d.lista.length, hechos: hechos });
 });
 
+app.get("/bloqueados", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  await cargarBloqueados();
+  var lista = [];
+  bloqueados.forEach(function (v, tel) { lista.push({ tel: tel, fecha: (v && v.fecha) || "", veces: (v && v.veces) || 0, motivo: (v && v.motivo) || "" }); });
+  res.json({ build: BUILD_TAG, total: lista.length, bloqueados: lista });
+});
+
+app.get("/desbloquear", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  await cargarBloqueados();
+  var tel = String(req.query.tel || "").replace(/[^0-9]/g, "");
+  if (!tel) return res.status(400).json({ ok: false, error: "falta tel" });
+  var estaba = bloqueados.delete(tel);
+  await guardarBloqueados();
+  res.json({ ok: true, tel: tel, estabaBloqueado: estaba, total: bloqueados.size });
+});
+
 app.get("/version", function (req, res) {
   var envs = Object.keys(process.env).filter(function (k) {
     return /^(BASE44_PAT|CESY_PAT|CESY_KEY|META_WHATSAPP_TOKEN|BASE44_API_KEY)$/.test(k);
@@ -3099,19 +3164,22 @@ app.post("/webhook", async function(req, res) {
     }
     if (!userText) return;
 
-    // barrera anti-bot: mismo mensaje repetido mas de 5 veces seguidas
+    // barrera anti-bot: mismo mensaje repetido mas de 5 veces seguidas -> bloqueo permanente
+    await cargarBloqueados();
     var rep = revisarRepeticion(from, userText);
     if (rep.accion === "bloqueado") {
       // "menu" siempre funciona, aunque el numero este bloqueado (por si es una persona real)
       if (!/^(menu|men\u00fa)$/.test(String(userText).trim().toLowerCase())) {
-        console.log("Ignorado (numero bloqueado por repeticion): " + from);
+        console.log("Ignorado (numero bloqueado): " + from);
         return;
       }
-      repetidos.delete(from);
+      bloqueados.delete(String(from));
+      await guardarBloqueados();
       console.log("Bloqueo levantado por escribir menu: " + from);
     }
     if (rep.accion === "bloquear") {
-      console.log("Bloqueado por repetir el mismo mensaje " + rep.veces + " veces: " + from);
+      await bloquearNumero(from, rep.veces);
+      console.log("Bloqueado para siempre por repetir el mismo mensaje " + rep.veces + " veces: " + from);
       try { await sendWhatsApp(from, MENSAJE_BLOQUEO); } catch (e) { console.error("msg bloqueo:", e.message); }
       await avisarBloqueo(from, userText, rep.veces);
       return;

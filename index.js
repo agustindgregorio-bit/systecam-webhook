@@ -535,8 +535,9 @@ function scorePromo(pr, toksArr, rawNorm, productos) {
     return false;
   }
   var mm = modelosMencionados(pr, productos, toksArr);
+  var pideCombo = /combo|promo|pack|oferta/.test(rawNorm || "");
   if (mm >= 2) s += 120;
-  else if (mm === 1) s += 90;
+  else if (mm === 1) s += (pideCombo ? 120 : 40);
   else if (mentionedTipo(pr.producto_1_descripcion) && mentionedTipo(pr.producto_2_descripcion)) s += 40;
   return s;
 }
@@ -2700,7 +2701,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combos-modelo-2";
+var BUILD_TAG = "combos-modelo-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

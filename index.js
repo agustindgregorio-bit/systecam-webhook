@@ -2272,21 +2272,9 @@ var sportAvisado = new Set();
 function esTemaSport(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  // palabras que por si solas ya son tema Sport
-  var claves = ["sport", "cancha", "canchas", "futbol", "padel", "grabacion", "grabaciones", "torneo", "jugadores", "tu club", "sistema de video"];
+  var claves = ["sport", "cancha", "canchas", "futbol", "padel", "partido", "partidos", "grabacion", "grabaciones", "torneo", "jugadores", "tu club", "sistema de video"];
   for (var i = 0; i < claves.length; i++) {
     if (n.indexOf(claves[i]) >= 0) return true;
-  }
-  // "partido" es ambiguo: puede ser un lugar o un envio. Solo cuenta como Sport
-  // si el mensaje habla de grabar/ver los partidos del club.
-  if (n.indexOf("partido") >= 0) {
-    if (/partido de (la costa|vicente|san |tigre|moron|pilar|escobar|general|malvinas|jose|tres|quilmes|avellaneda|lanus|lomas|ituzaingo|hurlingham|merlo|moreno)/.test(n)) return false;
-    if (/envio|envian|enviar|mandan|mandas|manda|llega|llegan|domicilio|correo|andreani|moto|despach|retiro|sucursal|direccion|adonde|donde queda|que zona/.test(n)) return false;
-    var contexto = ["graba", "grabar", "filma", "filmar", "video", "camara", "app", "equipo", "jugador", "club", "cancha", "futbol", "padel", "torneo", "recorte", "compartir", "predio", "pelota"];
-    for (var j = 0; j < contexto.length; j++) {
-      if (n.indexOf(contexto[j]) >= 0) return true;
-    }
-    return false;
   }
   return false;
 }
@@ -2352,7 +2340,7 @@ function respuestasSport(texto) {
   }
 
   // recortes y edicion con IA
-  if (tiene(["recorte", "recortes", "editar", "con ia", "inteligencia artificial", "redes", "compartir", "jugada", "jugadas", "qr"])) {
+  if (tiene(["recorte", "recortes", "editar", "con ia", "inteligencia artificial", "redes", "compartir", "jugada", "jugadas", "qr", "jugador", "jugadores", "ver sus partidos", "ven sus partidos", "ver los partidos"])) {
     out.push("El jugador escanea el *QR del club*, se registra una sola vez y ya ve sus partidos en la cuenta. Desde la app puede hacer *recortes de jugadas*, editarlas con *IA* y compartirlas en redes o grupos de WhatsApp.");
   }
 
@@ -2857,7 +2845,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-parte-1";
+var BUILD_TAG = "consulta-corta-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

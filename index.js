@@ -446,6 +446,38 @@ function rateAllowed(from) {
   return true;
 }
 
+// barrera anti-bot: si un numero repite el mismo mensaje mas de 5 veces seguidas,
+// el bot deja de responderle y lo bloquea por 24 horas (se avisa una vez al grupo).
+var REPETICIONES_MAX = 5;
+var BLOQUEO_MS = 24 * 3600000;
+var repetidos = new Map();
+var MENSAJE_BLOQUEO = "Recib\u00ed el mismo mensaje muchas veces \u{1F605} Para no repetirme, te paso con una persona del equipo: escrib\u00ed *menu*.";
+
+function claveRepeticion(texto) {
+  return normTxt(texto || "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function revisarRepeticion(from, userText) {
+  var clave = claveRepeticion(userText);
+  if (!clave) return { accion: "seguir", veces: 0 };
+  var ahora = Date.now();
+  var reg = repetidos.get(from) || { texto: "", veces: 0, bloqueadoHasta: 0, avisado: false };
+  if (reg.bloqueadoHasta) {
+    if (ahora < reg.bloqueadoHasta) return { accion: "bloqueado", veces: reg.veces };
+    reg = { texto: "", veces: 0, bloqueadoHasta: 0, avisado: false };
+  }
+  if (clave === reg.texto) reg.veces++;
+  else { reg.texto = clave; reg.veces = 1; }
+  if (reg.veces > REPETICIONES_MAX) {
+    reg.bloqueadoHasta = ahora + BLOQUEO_MS;
+    reg.avisado = false;
+    repetidos.set(from, reg);
+    return { accion: "bloquear", veces: reg.veces };
+  }
+  repetidos.set(from, reg);
+  return { accion: "seguir", veces: reg.veces };
+}
+
 function coincideModelo(s, t) {
   // el token tiene que coincidir completo: "evo900" no debe matchear "evo900plus"
   var pos = s.indexOf(t);
@@ -2444,6 +2476,25 @@ async function avisarLimite(from, userText) {
   }
 }
 
+async function avisarBloqueo(from, userText, veces) {
+  try {
+    var reg = repetidos.get(from) || {};
+    if (reg.avisado) return;
+    reg.avisado = true;
+    repetidos.set(from, reg);
+    var pub = referralPorTelefono.get(String(from)) || "";
+    var aviso = "NO PUDE RESPONDER (necesita atencion del equipo)\n";
+    aviso += "Telefono: " + from + "\n";
+    aviso += "Publicacion: " + (pub || "sin dato") + "\n";
+    aviso += "Motivo: mando el mismo mensaje " + veces + " veces seguidas (posible bot o prueba automatica); el bot dejo de responder y lo bloqueo 24 horas\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    aviso += "Se le aviso al cliente que escriba menu para hablar con una persona.";
+    await encolarAviso(aviso);
+  } catch (e) {
+    console.error("avisarBloqueo:", e.message);
+  }
+}
+
 async function avisarNoRespondido(from, userText, motivo) {
   try {
     var st = userStates.get(from) || { data: {} };
@@ -2857,7 +2908,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-precio-2";
+var BUILD_TAG = "anti-bot-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3047,6 +3098,24 @@ app.post("/webhook", async function(req, res) {
       return;
     }
     if (!userText) return;
+
+    // barrera anti-bot: mismo mensaje repetido mas de 5 veces seguidas
+    var rep = revisarRepeticion(from, userText);
+    if (rep.accion === "bloqueado") {
+      // "menu" siempre funciona, aunque el numero este bloqueado (por si es una persona real)
+      if (!/^(menu|men\u00fa)$/.test(String(userText).trim().toLowerCase())) {
+        console.log("Ignorado (numero bloqueado por repeticion): " + from);
+        return;
+      }
+      repetidos.delete(from);
+      console.log("Bloqueo levantado por escribir menu: " + from);
+    }
+    if (rep.accion === "bloquear") {
+      console.log("Bloqueado por repetir el mismo mensaje " + rep.veces + " veces: " + from);
+      try { await sendWhatsApp(from, MENSAJE_BLOQUEO); } catch (e) { console.error("msg bloqueo:", e.message); }
+      await avisarBloqueo(from, userText, rep.veces);
+      return;
+    }
 
     // Staff members get a report of recent client interactions
     if (STAFF_PHONES.indexOf(from) !== -1) {

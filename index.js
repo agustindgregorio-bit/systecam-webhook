@@ -470,6 +470,17 @@ function scoreProduct(p, toksArr, rawNorm) {
   return s;
 }
 
+function esProductoParecido(a, b) {
+  // dos productos son parecidos si son de la misma marca o comparten el tipo de producto
+  var ma = normTxt(a.marca || ""), mb = normTxt(b.marca || "");
+  if (ma && ma === mb) return true;
+  var ta = toks(a.descripcion || ""), tb = toks(b.descripcion || "");
+  for (var i = 0; i < ta.length; i++) {
+    if (ta[i].length >= 4 && tb.indexOf(ta[i]) >= 0) return true;
+  }
+  return false;
+}
+
 function scorePromo(pr, toksArr, rawNorm) {
   var s = 0;
   var t = toks((pr.titulo || "") + " " + (pr.producto_1_descripcion || "") + " " + (pr.producto_2_descripcion || ""));
@@ -1529,14 +1540,21 @@ async function handleConversational(from, userText, data) {
     data.noMatch = 0;
     userStates.set(from, { state: "CONV", data: data });
     if (scored.length > 1 && scored[1].s >= scored[0].s * 0.8) {
-      var top = scored.slice(0, 3);
-      recordarOpciones(from, top.map(function (x) { return { tipo: "producto", id: x.p.id, titulo: x.p.descripcion }; }));
-      var list = top.map(function (x, i) {
-        var pr = money(x.p.precio);
-        var marca = x.p.disponible ? "" : (tieneReposicion(x.p) ? " (reposición inmediata)" : " (sin stock)");
-        return (i + 1) + ") *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + marca;
-      }).join("\n");
-      return { msg: "Encontre varias opciones parecidas 😊 Decime el *numero* de la que te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
+      // solo se agrupan productos que se parecen entre si (misma marca o mismo tipo de producto)
+      var top = [scored[0]];
+      for (var kk = 1; kk < scored.length && top.length < 3; kk++) {
+        if (scored[kk].s < scored[0].s * 0.8) break;
+        if (esProductoParecido(scored[0].p, scored[kk].p)) top.push(scored[kk]);
+      }
+      if (top.length > 1) {
+        recordarOpciones(from, top.map(function (x) { return { tipo: "producto", id: x.p.id, titulo: x.p.descripcion }; }));
+        var list = top.map(function (x, i) {
+          var pr = money(x.p.precio);
+          var marca = x.p.disponible ? "" : (tieneReposicion(x.p) ? " (reposición inmediata)" : " (sin stock)");
+          return (i + 1) + ") *" + x.p.descripcion + "*" + (pr ? " - " + pr : "") + marca;
+        }).join("\n");
+        return { msg: "Encontre varias opciones parecidas 😊 Decime el *numero* de la que te interesa:\n\n" + list + "\n\nO escribi *menu* si preferis ver las opciones generales." };
+      }
     }
     var precioTxt = money(scored[0].p.precio);
     data.ultimoProducto = scored[0].p.descripcion;
@@ -2638,7 +2656,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combo-propio-2";
+var BUILD_TAG = "opciones-familia-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

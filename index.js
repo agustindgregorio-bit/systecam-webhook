@@ -1296,7 +1296,7 @@ async function handleConversational(from, userText, data) {
     data.noMatch = 0;
     data.ultimoProducto = "catalogo (consulta general)";
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "\n\nAhí filtrás por marca y ves todos los productos, con imágenes, descripciones completas y precio 😊" };
+    return { msg: "Te paso el link de nuestra Tienda Nube: " + TIENDA_URL + "/productos\n\nAhí filtrás por marca o buscás el modelo y ves todos los productos, con imágenes, descripciones completas y precio 😊" };
   }
 
   // opcion mas economica: se buscan alternativas mas baratas de la misma familia

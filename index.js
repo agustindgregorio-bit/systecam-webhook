@@ -2621,8 +2621,11 @@ async function processMessage(from, userText) {
 
   // texto libre en el menu principal -> modo conversacional
   if (currentState === "START" && !/^[a-h]$/.test(text)) {
-    userStates.set(from, { state: "CONV", data: {} });
-    return await handleConversational(from, userText, {});
+    var datosInicio = {};
+    userStates.set(from, { state: "CONV", data: datosInicio });
+    var resInicio = await handleConversational(from, userText, datosInicio);
+    await avisarConsulta(from, userText, resInicio);
+    return resInicio;
   }
 
   if (!state) {
@@ -2826,7 +2829,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diag-cola-1";
+var BUILD_TAG = "aviso-primer-mensaje-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

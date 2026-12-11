@@ -872,14 +872,14 @@ function esPidePersonaPorNombre(t) {
 function esConsultaPlazoEntrega(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0;
+  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("rapido") >= 0 || n.indexOf("rapida") >= 0;
   var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("envian") >= 0 || n.indexOf("enviar") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("tarda") >= 0 || n.indexOf("demora") >= 0;
   return cuando && llega;
 }
 
 function esConsultaDebito(t) {
   var n = normTxt(t || "");
-  var patrones = ["debito", "tarjeta de debito", "pagar con tarjeta", "pago con tarjeta", "aceptan tarjeta", "aceptan tarjetas", "metodo de pago", "metodos de pago", "medios de pago", "se puede pagar con tarjeta", "puedo pagar con tarjeta", "tarjetas"];
+  var patrones = ["debito", "tarjeta de debito", "credito", "con credito", "pagar con tarjeta", "pago con tarjeta", "aceptan tarjeta", "aceptan tarjetas", "metodo de pago", "metodos de pago", "medios de pago", "se puede pagar con tarjeta", "puedo pagar con tarjeta", "tarjetas"];
   for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
   return false;
 }
@@ -2565,7 +2565,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "variantes-1";
+var BUILD_TAG = "variantes-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

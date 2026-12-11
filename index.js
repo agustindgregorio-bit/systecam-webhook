@@ -445,6 +445,17 @@ function rateAllowed(from) {
   return true;
 }
 
+function coincideModelo(s, t) {
+  // el token tiene que coincidir completo: "evo900" no debe matchear "evo900plus"
+  var pos = s.indexOf(t);
+  while (pos >= 0) {
+    var sig = s.charAt(pos + t.length);
+    if (!sig || !/[a-z0-9]/.test(sig)) return true;
+    pos = s.indexOf(t, pos + 1);
+  }
+  return false;
+}
+
 function scoreProduct(p, toksArr, rawNorm) {
   var s = 0;
   var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "");
@@ -455,7 +466,7 @@ function scoreProduct(p, toksArr, rawNorm) {
     for (var mi = 0; mi < toksArr.length; mi++) {
       var mt = toksArr[mi];
       var tieneDigito = /[0-9]/.test(mt);
-      if (mt.length >= 3 && (tieneDigito || mod.length <= 6) && mod.indexOf(mt) >= 0) { s += 90; break; }
+      if (mt.length >= 3 && (tieneDigito || mod.length <= 6) && coincideModelo(mod, mt)) { s += 90; break; }
     }
   }
   var marca = normTxt(p.marca || "");
@@ -488,7 +499,7 @@ function scorePromo(pr, toksArr, rawNorm) {
   for (var i = 0; i < toksArr.length; i++) {
     var x = toksArr[i];
     if (t.indexOf(x) >= 0) s += 14;
-    else if (x.length >= 4 && tjoin.indexOf(x) >= 0) s += 8;
+    else if (x.length >= 4 && coincideModelo(tjoin, x)) s += 8;
   }
   var flat = rawNorm.replace(/[^a-z0-9]/g, " ");
   function mentioned(desc) {
@@ -2656,7 +2667,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "opciones-familia-1";
+var BUILD_TAG = "modelos-exactos-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

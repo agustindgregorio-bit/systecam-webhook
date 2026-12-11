@@ -560,7 +560,7 @@ var SHIPPING_MSG = '📦 El envío corre por cuenta del cliente y podés elegir 
 
 function esConsultaEnvio(t) {
   var n = normTxt(t);
-  var claves = ["envio", "envios", "enviar", "enviame", "mandan", "mando", "despach", "correo", "andreani", "moto", "flete", "llega a"];
+  var claves = ["envio", "envios", "enviar", "enviame", "envia", "envias", "enviamos", "mandan", "mandas", "mandame el envio", "mando", "despach", "correo", "andreani", "moto", "flete", "llega a", "me lo mandas", "me la mandas", "hacen envios"];
   for (var i = 0; i < claves.length; i++) {
     if (n.indexOf(claves[i]) >= 0) return true;
   }
@@ -642,6 +642,7 @@ function esConsultaFactura(t) {
 
 function esIntencionCompra(t) {
   var n = normTxt(t);
+  if (esConsultaPlazoEntrega(t)) return false;
   for (var i = 0; i < INTENT_COMPRA.length; i++) {
     if (n.indexOf(INTENT_COMPRA[i]) >= 0) return true;
   }
@@ -973,6 +974,8 @@ function esConsultaPlazoEntrega(t) {
   if (llega && fecha) return true;
   if (llega && inmediato) return true;
   if (fecha && n.indexOf("necesito") >= 0) return true;
+  var sale = n.indexOf("sale hoy") >= 0 || n.indexOf("sale manana") >= 0 || n.indexOf("sale esta semana") >= 0 || n.indexOf("sale el mismo dia") >= 0 || n.indexOf("sale la semana") >= 0 || n.indexOf("me lo das hoy") >= 0 || n.indexOf("me lo traes hoy") >= 0;
+  if (sale) return true;
   return false;
 }
 

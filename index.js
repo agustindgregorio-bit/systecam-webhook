@@ -517,6 +517,18 @@ function modelosMencionados(pr, productos, toksArr) {
   return n;
 }
 
+function modelosMencionadosExacto(pr, toksArr) {
+  // el combo contiene realmente ese modelo? (S600 si, TWS600 no)
+  var descs = [pr.producto_1_descripcion, pr.producto_2_descripcion];
+  for (var d = 0; d < descs.length; d++) {
+    var dt = toks(descs[d] || "");
+    for (var i = 0; i < toksArr.length; i++) {
+      if (toksArr[i].length >= 3 && dt.indexOf(toksArr[i]) >= 0) return true;
+    }
+  }
+  return false;
+}
+
 function scorePromo(pr, toksArr, rawNorm, productos) {
   var s = 0;
   var t = toks((pr.titulo || "") + " " + (pr.producto_1_descripcion || "") + " " + (pr.producto_2_descripcion || ""));
@@ -1563,8 +1575,11 @@ async function handleConversational(from, userText, data) {
     var otrosCombos = promos.filter(function (pr) {
       if (pr === bestPromo) return false;
       if (scorePromo(pr, toksArr, rawNorm, productos) < bestPromoScore * 0.8) return false;
-      // si el cliente nombro un modelo, el otro combo tiene que tener alguno de esos modelos
-      if (modelosBest > 0) return modelosMencionados(pr, productos, toksArr) > 0;
+      // si el cliente nombro un modelo, el otro combo tiene que contener ese modelo
+      if (modelosBest > 0) {
+        var toksModelo = toksArr.filter(function (t) { return t.length >= 3 && /[0-9]/.test(t); });
+        return modelosMencionadosExacto(pr, toksModelo);
+      }
       return true;
     });
     if (otrosCombos.length) {
@@ -2701,7 +2716,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combos-modelo-3";
+var BUILD_TAG = "combos-modelo-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

@@ -952,9 +952,15 @@ function esPidePersonaPorNombre(t) {
 function esConsultaPlazoEntrega(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("rapido") >= 0 || n.indexOf("rapida") >= 0;
-  var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("envian") >= 0 || n.indexOf("enviar") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("tarda") >= 0 || n.indexOf("demora") >= 0;
-  return cuando && llega;
+  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("rapido") >= 0 || n.indexOf("rapida") >= 0 || n.indexOf("cuantos dias") >= 0 || n.indexOf("cuanto es el plazo") >= 0;
+  var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("envian") >= 0 || n.indexOf("enviar") >= 0 || n.indexOf("envias") >= 0 || n.indexOf("envia") >= 0 || n.indexOf("mandan") >= 0 || n.indexOf("mandas") >= 0 || n.indexOf("manda") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("tarda") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("lo tengo") >= 0 || n.indexOf("lo tendria") >= 0 || n.indexOf("recibir") >= 0;
+  var fecha = n.indexOf("antes del 24") >= 0 || n.indexOf("para el 24") >= 0 || n.indexOf("para el 25") >= 0 || n.indexOf("antes de navidad") >= 0 || n.indexOf("para navidad") >= 0 || n.indexOf("para las fiestas") >= 0 || n.indexOf("a tiempo") >= 0;
+  var inmediato = n.indexOf("hoy") >= 0 || n.indexOf("manana") >= 0 || n.indexOf("esta semana") >= 0;
+  if (cuando && llega) return true;
+  if (llega && fecha) return true;
+  if (llega && inmediato) return true;
+  if (fecha && n.indexOf("necesito") >= 0) return true;
+  return false;
 }
 
 function esConsultaDebito(t) {
@@ -2787,7 +2793,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "negociacion-2";
+var BUILD_TAG = "plazo-entrega-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

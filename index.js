@@ -1094,7 +1094,7 @@ function esEfectivoEnLocal(t) {
   return efectivo && local;
 }
 
-async function respuestaComboPropio(from, userText, data) {
+async function respuestaComboPropio(from, userText, data, soloSiArma) {
   try {
     var catalog = await fetchCatalog();
     if (!catalog) return null;
@@ -1152,6 +1152,7 @@ async function respuestaComboPropio(from, userText, data) {
       }
     }
 
+    if (soloSiArma) return null;
     return { msg: "¡Sí! Podés armar tu combo con dos o más productos de una misma marca 😊 Se calcula igual que los combos publicados: sumamos el precio de lista de cada producto y aplicamos el *10% de descuento*.\n\nDecime qué productos querés (marca y modelo) y te paso el total.\n\n🛍️ También podés verlos en la tienda: " + TIENDA_URL };
   } catch (e) {
     console.error("comboPropio:", e.message);
@@ -1448,6 +1449,20 @@ async function handleConversational(from, userText, data) {
       }
       userStates.set(from, { state: "CONV", data: data });
       return { msg: respCombo.msg };
+    }
+  }
+
+  // combo/promo nombrando dos productos: si ya existe publicado se muestra, si no se arma
+  if (!esConsultaComboPropio(userText) && /combo|promo|pack|oferta/.test(normTxt(userText))) {
+    var respComboDos = await respuestaComboPropio(from, userText, data, true);
+    if (respComboDos) {
+      data.noMatch = 0;
+      if (respComboDos.productosCombo) {
+        data.ultimoProducto = respComboDos.productosCombo.map(function (x) { return x.descripcion; }).join(" + ") + " (combo)";
+        data.ultimoPrecio = money(respComboDos.total) || "";
+      }
+      userStates.set(from, { state: "CONV", data: data });
+      return { msg: respComboDos.msg };
     }
   }
 
@@ -2716,7 +2731,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combos-modelo-4";
+var BUILD_TAG = "combo-dos-productos-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

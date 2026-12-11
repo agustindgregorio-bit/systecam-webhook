@@ -2955,7 +2955,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "anti-bot-3";
+var BUILD_TAG = "anti-bot-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3076,6 +3076,16 @@ app.get("/bloqueados", async function (req, res) {
   var lista = [];
   bloqueados.forEach(function (v, tel) { lista.push({ tel: tel, fecha: (v && v.fecha) || "", veces: (v && v.veces) || 0, motivo: (v && v.motivo) || "" }); });
   res.json({ build: BUILD_TAG, total: lista.length, bloqueados: lista });
+});
+
+app.get("/bloquear", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  await cargarBloqueados();
+  var tel = String(req.query.tel || "").replace(/[^0-9]/g, "");
+  if (!tel) return res.status(400).json({ ok: false, error: "falta tel" });
+  bloqueados.set(tel, { fecha: new Date().toISOString(), veces: 0, motivo: String(req.query.motivo || "bloqueado a mano por el equipo").slice(0, 120) });
+  await guardarBloqueados();
+  res.json({ ok: true, tel: tel, total: bloqueados.size });
 });
 
 app.get("/desbloquear", async function (req, res) {

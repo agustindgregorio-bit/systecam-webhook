@@ -1225,7 +1225,7 @@ function esPideRepresentante(t) {
 function esNegociacionPrecio(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  var patrones = ["descuento", "descuentito", "rebaja", "me lo dejas", "me lo dejarias", "negociar", "bajame", "ultimo precio", "precio final", "sin factura", "hacer un precio", "mejor precio", "me haces precio", "me harias precio"];
+  var patrones = ["descuento", "descuentito", "rebaja", "me lo dejas", "me lo dejarias", "negociar", "bajame", "ultimo precio", "precio final", "sin factura", "hacer un precio", "mejor precio", "me haces precio", "me harias precio", "haces precio", "hace precio", "haces un precio", "haceme precio", "hacerme precio", "precio especial", "precio por cantidad", "por cantidad", "bajas el precio", "bajar el precio", "me bajas", "si llevo dos", "si llevo 2", "si compro dos", "si llevo mas"];
   for (var i = 0; i < patrones.length; i++) {
     if (n.indexOf(patrones[i]) >= 0) return true;
   }
@@ -2755,7 +2755,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combo-misma-marca-1";
+var BUILD_TAG = "negociacion-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

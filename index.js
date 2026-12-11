@@ -745,7 +745,7 @@ async function enviarPlantillaAviso(to, tel, consulta, producto) {
 var AVISOS_CLAVE = "avisos_grupo";
 var modoSilencioso = false;
 // numeros del equipo que se usan para probar el flujo: sus avisos van marcados como PRUEBA
-var NUMEROS_TEST = ["5491127110113", "5491138731422"];
+var NUMEROS_TEST = ["5491127110113", "5491138731422", "13368103670"];
 
 function esNumeroDeTest(telefono) {
   return NUMEROS_TEST.indexOf(String(telefono || "")) >= 0;
@@ -2857,7 +2857,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "sport-precio-1";
+var BUILD_TAG = "sport-precio-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2991,6 +2991,12 @@ app.post("/webhook", async function(req, res) {
     if (!messages || messages.length === 0) return;
     var message = messages[0];
     var from = message.from;
+    // ecos: Meta devuelve como "mensaje" lo que manda el propio negocio. Nunca es un cliente.
+    var numeroPropio = (value.metadata && value.metadata.display_phone_number) ? String(value.metadata.display_phone_number).replace(/[^0-9]/g, "") : "";
+    if (numeroPropio && String(from).replace(/[^0-9]/g, "") === numeroPropio) {
+      console.log("Eco de mensaje propio ignorado: " + from);
+      return;
+    }
     modoSilencioso = false; // el silencio es solo para pruebas, nunca para clientes reales
     var msgType = message.type;
     var userText = "";

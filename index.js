@@ -879,7 +879,9 @@ function esConsultaPlazoEntrega(t) {
 
 function esConsultaDebito(t) {
   var n = normTxt(t || "");
-  return n.indexOf("debito") >= 0 || n.indexOf("tarjeta de debito") >= 0;
+  var patrones = ["debito", "tarjeta de debito", "pagar con tarjeta", "pago con tarjeta", "aceptan tarjeta", "aceptan tarjetas", "metodo de pago", "metodos de pago", "medios de pago", "se puede pagar con tarjeta", "puedo pagar con tarjeta", "tarjetas"];
+  for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
+  return false;
 }
 
 function esConsultaOriginales(t) {
@@ -1007,6 +1009,26 @@ async function respuestaMasEconomico(from, userText, data) {
     console.error("masEconomico:", e.message);
     return null;
   }
+}
+
+function esConsultaComboPropio(t) {
+  var n = normTxt(t || "");
+  var patrones = ["armar el combo yo", "armo el combo", "armar mi combo", "combo a medida", "combo personalizado", "puedo elegir los productos", "elegir yo los productos", "armar un combo con", "puedo armar un combo", "hacer mi propio combo"];
+  for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
+  return false;
+}
+
+function esConsultaInstalacion(t) {
+  var n = normTxt(t || "");
+  var instala = n.indexOf("instala") >= 0 || n.indexOf("instalacion") >= 0 || n.indexOf("instalan") >= 0 || n.indexOf("montaje") >= 0;
+  return instala;
+}
+
+function esEfectivoEnLocal(t) {
+  var n = normTxt(t || "");
+  var efectivo = n.indexOf("efectivo") >= 0 || n.indexOf("billetes") >= 0 || n.indexOf("en mano") >= 0;
+  var local = n.indexOf("local") >= 0 || n.indexOf("pasar") >= 0 || n.indexOf("ir") >= 0;
+  return efectivo && local;
 }
 
 function esConsultaCuotas(t) {
@@ -1275,6 +1297,30 @@ async function handleConversational(from, userText, data) {
     data.ultimoProducto = "garantia (consulta general)";
     userStates.set(from, { state: "CONV", data: data });
     return { msg: "Sí, tenés garantía de vendedor por *tres meses* con reposición inmediata. Pasados los tres meses rige la garantía del fabricante, que es de *un año*, pero ahí la reposición no es inmediata." };
+  }
+
+  // pago en efectivo en el local (respuesta validada)
+  if (esEfectivoEnLocal(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "pago en efectivo en el local (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Por ahora tenemos el local cerrado y trabajamos solo con envíos 😊" };
+  }
+
+  // armar un combo a medida (respuesta validada)
+  if (esConsultaComboPropio(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "combo a medida (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, podés elegir dos o más productos de una misma marca y aplicamos el 10% de descuento 😊\n\nContame qué productos tenés en mente y te paso el detalle con precio." };
+  }
+
+  // instalaciones de camaras y otros servicios (respuesta validada)
+  if (esConsultaInstalacion(userText)) {
+    data.noMatch = 0;
+    data.ultimoProducto = "instalaciones y servicios (consulta general)";
+    userStates.set(from, { state: "CONV", data: data });
+    return { msg: "Sí, además de la venta de equipos ofrecemos instalación y mantenimiento de sistemas de video seguridad, también redes informáticas, control de accesos y cobertura WiFi 😊" };
   }
 
   // marca que no trabajamos de linea (respuesta validada por el equipo)
@@ -2519,7 +2565,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "plazo-demora-1";
+var BUILD_TAG = "variantes-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

@@ -3026,7 +3026,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ads-marca-1";
+var BUILD_TAG = "reporte-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3167,6 +3167,69 @@ app.get("/desbloquear", async function (req, res) {
   var estaba = bloqueados.delete(tel);
   await guardarBloqueados();
   res.json({ ok: true, tel: tel, estabaBloqueado: estaba, total: bloqueados.size });
+});
+
+async function leerConfigPorClave(clave) {
+  try {
+    var r = await fetch(ADM_REST + "ConfiguracionSistema?limit=200", { headers: authHeaders() });
+    var j = await r.json();
+    var arr = Array.isArray(j) ? j : (j.items || []);
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].clave === clave) {
+        var v = [];
+        try { v = JSON.parse(arr[i].valor || "[]"); } catch (e) { v = []; }
+        return { id: arr[i].id, lista: v };
+      }
+    }
+  } catch (e) {
+    console.error("leerConfigPorClave " + clave + ":", e.message);
+  }
+  return { id: null, lista: [] };
+}
+
+// reporte del dia para el equipo: mensajes recibidos, avisos y leads, sin numeros de prueba
+app.get("/reporte", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var desde = String(req.query.desde || "");
+  if (!desde) {
+    var ahora = new Date();
+    var ar = new Date(ahora.getTime() - 3 * 3600000);
+    desde = ar.toISOString().slice(0, 10);
+  }
+  var reg = await leerConfigPorClave("registro_mensajes");
+  var avs = await leerConfigPorClave("avisos_grupo");
+  var seg = await leerConfigPorClave("seguimientos_ig");
+
+  function esTelDeTest(t) {
+    var tel = String(t || "");
+    if (esNumeroDeTest(tel)) return true;
+    return bloqueados.has(tel);
+  }
+
+  var mensajes = (reg.lista || []).filter(function (m) {
+    return m && String(m.t || "") >= desde && !esTelDeTest(m.telefono);
+  });
+  var avisos = (avs.lista || []).filter(function (a) {
+    return a && String(a.ts || "") >= desde;
+  });
+  var leads = (seg.lista || []).filter(function (l) {
+    return l && String(l.fecha_lead || "") >= desde;
+  });
+
+  var telefonos = {};
+  mensajes.forEach(function (m) { telefonos[String(m.telefono)] = (telefonos[String(m.telefono)] || 0) + 1; });
+
+  res.json({
+    build: BUILD_TAG,
+    desde: desde,
+    mensajes_total: mensajes.length,
+    telefonos: Object.keys(telefonos).map(function (t) { return { telefono: t, mensajes: telefonos[t] }; }),
+    mensajes: mensajes,
+    avisos_total: avisos.length,
+    avisos: avisos.map(function (a) { return { ts: a.ts, enviado: !!a.enviado, texto: String(a.texto || "").slice(0, 400) }; }),
+    leads_total: leads.length,
+    leads: leads
+  });
 });
 
 app.get("/version", function (req, res) {

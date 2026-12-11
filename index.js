@@ -660,6 +660,23 @@ function pareceConsultaProducto(t) {
   return false;
 }
 
+// consulta real de un cliente que vuelve despues de cerrar la conversacion
+function esConsultaReal(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  if (esCierreSuave(t) || esDespedida(t)) return false;
+  if (pareceConsultaProducto(t)) return true;
+  var claves = ["catalogo", "listado", "cuota", "envio", "garantia", "stock", "disponible",
+    "precio", "combo", "promo", "oferta", "tienda", "comprar", "lo quiero", "cuanto",
+    "descuento", "factura", "instalacion", "me pasas", "pasame", "tenes", "tienen",
+    "venden", "hay", "sirve", "funciona", "camara", "reloj", "auricular", "watch", "soul",
+    "ezviz", "hikvision", "dvr", "nvr", "microsd", "memoria"];
+  for (var i = 0; i < claves.length; i++) {
+    if (n.indexOf(claves[i]) >= 0) return true;
+  }
+  return false;
+}
+
 async function enviarTextoAviso(to, texto) {
   try {
     var res = await fetch("https://graph.facebook.com/v19.0/" + PHONE_NUMBER_ID + "/messages", {
@@ -2517,6 +2534,21 @@ async function processMessage(from, userText) {
     if (esSaludoCorto(userText) || text.match(/^(hola|buenas|buen[ao]s|hi|hello|saludos|buenas tardes|buenas noches|buenos dias|buen dia|hola cesy)/)) {
       userStates.set(from, { state: "CONV", data: {} });
       return { msg: WELCOME_MSG };
+    }
+    if (/^(menu|menú|opciones|menu principal|menú principal)$/.test(String(userText).trim().toLowerCase())) {
+      userStates.set(from, { state: "START", data: {} });
+      return { msg: MAIN_MENU };
+    }
+    // si vuelve con una consulta de verdad, se reabre la conversacion y se responde
+    if (esConsultaReal(userText)) {
+      var datosVuelta = { origen: data.origen || "", publicacion: data.publicacion || "" };
+      userStates.set(from, { state: "CONV", data: datosVuelta });
+      if (datosVuelta.origen === "instagram" && !igPending.has(from)) {
+        crearSeguimiento(from, userText, "instagram");
+      }
+      var resVuelta = await handleConversational(from, userText, datosVuelta);
+      await avisarConsulta(from, userText, resVuelta);
+      return resVuelta;
     }
     return { msg: 'Gracias por tu mensaje! Si necesitas ayuda, escribi *"hola Cesy"* para comenzar de nuevo. 😊' };
   }

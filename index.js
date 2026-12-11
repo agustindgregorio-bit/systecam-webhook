@@ -872,8 +872,8 @@ function esPidePersonaPorNombre(t) {
 function esConsultaPlazoEntrega(t) {
   var n = normTxt(t || "");
   if (!n) return false;
-  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("tiempo de entrega") >= 0;
-  var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0;
+  var cuando = n.indexOf("cuando") >= 0 || n.indexOf("cuanto tarda") >= 0 || n.indexOf("cuanto demora") >= 0 || n.indexOf("cuanto demoran") >= 0 || n.indexOf("tarda mucho") >= 0 || n.indexOf("tardan") >= 0 || n.indexOf("demora") >= 0 || n.indexOf("demoran") >= 0 || n.indexOf("en cuanto tiempo") >= 0 || n.indexOf("tiempo de entrega") >= 0 || n.indexOf("plazo") >= 0;
+  var llega = n.indexOf("llega") >= 0 || n.indexOf("llegaria") >= 0 || n.indexOf("recibo") >= 0 || n.indexOf("envio") >= 0 || n.indexOf("envian") >= 0 || n.indexOf("enviar") >= 0 || n.indexOf("entrega") >= 0 || n.indexOf("despachan") >= 0 || n.indexOf("tarda") >= 0 || n.indexOf("demora") >= 0;
   return cuando && llega;
 }
 
@@ -2519,7 +2519,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "mas-economico-2";
+var BUILD_TAG = "plazo-demora-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

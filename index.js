@@ -1013,7 +1013,7 @@ async function respuestaMasEconomico(from, userText, data) {
 
 function esConsultaComboPropio(t) {
   var n = normTxt(t || "");
-  var patrones = ["armar el combo yo", "armo el combo", "armar mi combo", "combo a medida", "combo personalizado", "puedo elegir los productos", "elegir yo los productos", "armar un combo con", "puedo armar un combo", "hacer mi propio combo"];
+  var patrones = ["armar el combo yo", "armo el combo", "armar mi combo", "combo a medida", "combo personalizado", "puedo elegir los productos", "elegir yo los productos", "armar un combo", "armo un combo", "hacer un combo", "quiero un combo", "puedo armar un combo", "hacer mi propio combo", "combinar productos", "combo propio"];
   for (var i = 0; i < patrones.length; i++) { if (n.indexOf(patrones[i]) >= 0) return true; }
   return false;
 }
@@ -1058,6 +1058,18 @@ async function respuestaComboPropio(from, userText, data) {
     }
 
     if (elegidos.length >= 2) {
+      // si esos mismos productos ya estan publicados como combo, se muestra ese combo
+      var ids = elegidos.map(function (x) { return String(x.id); }).sort().join("|");
+      var promos = filtrado.promos || [];
+      for (var pi = 0; pi < promos.length; pi++) {
+        var par = [String(promos[pi].producto_1_id || ""), String(promos[pi].producto_2_id || "")].sort().join("|");
+        if (par === ids) {
+          var det = promoReply(promos[pi], productos);
+          recordarOpciones(from, [{ tipo: "combo", id: promos[pi].id, titulo: promos[pi].titulo }]);
+          return { msg: "Ese combo ya lo tenemos publicado, así no tenés que armarlo 😊\n\n" + det, productosCombo: elegidos, total: promos[pi].precio_promo };
+        }
+      }
+
       var suma = 0, lineas = [], completo = true;
       for (var k = 0; k < elegidos.length; k++) {
         var pr = elegidos[k];
@@ -2626,7 +2638,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "combo-propio-1";
+var BUILD_TAG = "combo-propio-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

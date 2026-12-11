@@ -2826,7 +2826,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "avisos-cola-1";
+var BUILD_TAG = "diag-cola-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -2888,6 +2888,23 @@ app.get("/avisos", async function (req, res) {
   }
   var pend = d.lista.filter(function (a) { return !a.enviado; });
   res.json({ ok: true, hay: pend.length > 0, cantidad: pend.length, pendientes: pend });
+});
+
+app.get("/diag-aviso", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var d = await leerAvisos();
+  var lista = (d.lista || []).map(recortarAviso).slice(-20);
+  lista.push(recortarAviso({ id: "diag", texto: "DIAGNOSTICO (ignorar)", ts: new Date().toISOString(), enviado: true }));
+  var cuerpo = JSON.stringify({ clave: AVISOS_CLAVE, valor: JSON.stringify(lista) });
+  var out = { id: d.id, items: d.lista.length, tam: cuerpo.length };
+  try {
+    var r = d.id
+      ? await fetch(ADM_REST + "ConfiguracionSistema/" + d.id, { method: "PUT", headers: authHeaders(), body: cuerpo })
+      : await fetch(ADM_REST + "ConfiguracionSistema", { method: "POST", headers: authHeaders(), body: cuerpo });
+    out.status = r.status;
+    out.respuesta = String(await r.text()).slice(0, 300);
+  } catch (e) { out.error = e.message; }
+  res.json(out);
 });
 
 app.get("/cron", async function (req, res) {

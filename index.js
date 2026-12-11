@@ -759,9 +759,21 @@ async function leerAvisos() {
   }
 }
 
+function recortarAviso(a) {
+  return {
+    id: a && a.id,
+    texto: String((a && a.texto) || "").slice(0, 900),
+    ts: a && a.ts,
+    enviado: !!(a && a.enviado)
+  };
+}
+
 async function guardarAvisos(id, lista) {
   try {
-    var cuerpo = JSON.stringify({ clave: AVISOS_CLAVE, valor: JSON.stringify(lista.slice(-50)) });
+    // la cola se guarda en un campo de texto de ADM: si crece demasiado el PUT falla
+    // y los avisos se pierden en silencio, asi que se guardan los ultimos 20 recortados
+    var recortada = (lista || []).map(recortarAviso).slice(-20);
+    var cuerpo = JSON.stringify({ clave: AVISOS_CLAVE, valor: JSON.stringify(recortada) });
     if (id) {
       await fetch(ADM_REST + "ConfiguracionSistema/" + id, { method: "PUT", headers: authHeaders(), body: cuerpo });
     } else {
@@ -2814,7 +2826,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-limite-1";
+var BUILD_TAG = "avisos-cola-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

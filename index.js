@@ -1031,6 +1031,59 @@ function esEfectivoEnLocal(t) {
   return efectivo && local;
 }
 
+async function respuestaComboPropio(from, userText, data) {
+  try {
+    var catalog = await fetchCatalog();
+    if (!catalog) return null;
+    var filtrado = filtrarCatalogo(catalog);
+    var productos = filtrado.productos || [];
+
+    // se quita la frase de "armar combo" para quedarse con los productos nombrados
+    var limpio = normTxt(userText)
+      .replace(/quiero|quisiera|queria|puedo|podria|me gustaria|armar|armo|armamos|hacer|hacemos|un combo|combo|con|por favor|personalizado|a medida|mi propio|propio/g, " ");
+    var partes = limpio.split(/\s+y\s+|\s*\+\s*|\s*,\s+|\s+mas\s+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; });
+
+    var elegidos = [];
+    for (var i = 0; i < partes.length; i++) {
+      var tArr = toks(partes[i]);
+      if (!tArr.length) continue;
+      var mejor = null, mejorScore = 0;
+      for (var j = 0; j < productos.length; j++) {
+        var sc = scoreProduct(productos[j], tArr, partes[i]);
+        if (sc > mejorScore) { mejorScore = sc; mejor = productos[j]; }
+      }
+      var repetido = false;
+      for (var q = 0; q < elegidos.length; q++) { if (String(elegidos[q].id) === String(mejor && mejor.id)) repetido = true; }
+      if (mejor && mejorScore >= 25 && !repetido) elegidos.push(mejor);
+    }
+
+    if (elegidos.length >= 2) {
+      var suma = 0, lineas = [], completo = true;
+      for (var k = 0; k < elegidos.length; k++) {
+        var pr = elegidos[k];
+        if (!pr.precio) { completo = false; break; }
+        suma += pr.precio;
+        lineas.push("• *" + pr.descripcion + "*" + (pr.modelo ? " (" + pr.modelo + ")" : "") + " - " + money(pr.precio));
+      }
+      if (completo && lineas.length) {
+        var total = suma * 0.9;
+        var msg = "¡Sí! Con esos productos armamos el combo 😊\n\n" + lineas.join("\n");
+        msg += "\n\nSuma de lista: " + money(suma);
+        msg += "\n🏷️ 10% de descuento, el mismo que tienen los combos publicados";
+        msg += "\n💰 Total del combo: *" + money(total) + "*";
+        msg += "\n\n¿Querés que lo cerremos? Podés hacerlo en la tienda online o con una persona del equipo 😊";
+        recordarOpciones(from, elegidos.map(function (pr) { return { tipo: "producto", id: pr.id, titulo: pr.descripcion }; }));
+        return { msg: msg, productosCombo: elegidos, total: total, suma: suma };
+      }
+    }
+
+    return { msg: "¡Sí! Podés armar tu combo con dos o más productos de una misma marca 😊 Se calcula igual que los combos publicados: sumamos el precio de lista de cada producto y aplicamos el *10% de descuento*.\n\nDecime qué productos querés (marca y modelo) y te paso el total.\n\n🛍️ También podés verlos en la tienda: " + TIENDA_URL };
+  } catch (e) {
+    console.error("comboPropio:", e.message);
+    return null;
+  }
+}
+
 function esConsultaCuotas(t) {
   var n = normTxt(t || "");
   if (!n) return false;
@@ -1307,12 +1360,20 @@ async function handleConversational(from, userText, data) {
     return { msg: "Por ahora tenemos el local cerrado y trabajamos solo con envíos 😊" };
   }
 
-  // armar un combo a medida (respuesta validada)
+  // armar un combo a medida: se calcula como los combos publicados (suma de lista - 10%)
   if (esConsultaComboPropio(userText)) {
     data.noMatch = 0;
-    data.ultimoProducto = "combo a medida (consulta general)";
-    userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Sí, podés elegir dos o más productos de una misma marca y aplicamos el 10% de descuento 😊\n\nContame qué productos tenés en mente y te paso el detalle con precio." };
+    var respCombo = await respuestaComboPropio(from, userText, data);
+    if (respCombo) {
+      if (respCombo.productosCombo) {
+        data.ultimoProducto = respCombo.productosCombo.map(function (x) { return x.descripcion; }).join(" + ") + " (combo)";
+        data.ultimoPrecio = money(respCombo.total) || "";
+      } else {
+        data.ultimoProducto = "combo a medida (consulta general)";
+      }
+      userStates.set(from, { state: "CONV", data: data });
+      return { msg: respCombo.msg };
+    }
   }
 
   // instalaciones de camaras y otros servicios (respuesta validada)
@@ -2565,7 +2626,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "variantes-2";
+var BUILD_TAG = "combo-propio-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

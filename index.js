@@ -721,6 +721,67 @@ function respuestaCombos(promos, from) {
   return 'Tenemos estos combos publicados 🎁\n\n' + lineas + '\n\nDecime el *numero* del que te interesa y te paso el detalle completo (o marca y modelo de un producto del combo).\n\n🛒 Tambien podes verlos en la tienda: ' + TIENDA_COMBOS;
 }
 
+var MARCAS_PEDIBLES = ["soul", "ezviz", "hikvision"];
+
+// mensaje precargado de la publicidad: "Hola! quiero informacion sobre combos de SOUL"
+// devuelve la marca pedida, o "" si no es ese tipo de consulta
+function marcaCombosPedida(t) {
+  var n = normTxt(t || "");
+  if (!n) return "";
+  var tieneCombo = false;
+  for (var i = 0; i < TERMINOS_COMBO.length; i++) {
+    if (n.indexOf(TERMINOS_COMBO[i]) >= 0) { tieneCombo = true; break; }
+  }
+  if (!tieneCombo) return "";
+  // si nombra un modelo (evo400, s600, h6c...) lo resuelve el flujo de producto
+  if (/[0-9]/.test(n)) return "";
+  for (var j = 0; j < MARCAS_PEDIBLES.length; j++) {
+    if (n.indexOf(MARCAS_PEDIBLES[j]) >= 0) return MARCAS_PEDIBLES[j];
+  }
+  return "";
+}
+
+function combosDeMarca(promos, productos, marca) {
+  var todos = [], alguno = [];
+  for (var k = 0; k < (promos || []).length; k++) {
+    var pr = promos[k];
+    var descs = [pr.producto_1_descripcion, pr.producto_2_descripcion];
+    var todas = true, alguna = false;
+    for (var i = 0; i < descs.length; i++) {
+      if (!descs[i]) continue;
+      var p = productoPorDescripcion(productos, descs[i]);
+      var m = p ? normTxt(p.marca || "") : "";
+      if (!m) { todas = false; continue; }
+      if (m === marca) alguna = true; else todas = false;
+    }
+    if (todas && alguna) todos.push(pr);
+    else if (alguna) alguno.push(pr);
+  }
+  return todos.length ? todos : alguno;
+}
+
+async function respuestaCombosDeMarca(from, marca, data) {
+  var catalog = await fetchCatalog();
+  if (!catalog) return null;
+  var filtrado = filtrarCatalogo(catalog);
+  var lista = combosDeMarca(filtrado.promos || [], filtrado.productos || [], marca);
+  if (!lista.length) return null;
+  var etiqueta = marca.toUpperCase();
+  var visibles = lista.slice(0, 6);
+  var d = data || {};
+  d.ultimoProducto = visibles.map(function (pr) { return pr.titulo; }).join(" / ") + " (combos " + etiqueta + ")";
+  d.origen = d.origen || "instagram";
+  userStates.set(from, { state: "CONV", data: d });
+  var msg = "¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n";
+  msg += "Estos son los combos de *" + etiqueta + "* que tenemos 🎁\n\n" + lineasPromos(visibles, from);
+  msg += "\n\nDecime el *numero* del que te interesa y te paso el detalle completo.";
+  if (lista.length > visibles.length) {
+    msg += "\n\nHay " + (lista.length - visibles.length) + " combo" + ((lista.length - visibles.length) === 1 ? "" : "s") + " mas de " + etiqueta + ": decime si queres ver el resto.";
+  }
+  msg += "\n\n🛒 Tambien podes verlos en la tienda: " + TIENDA_COMBOS;
+  return { msg: msg };
+}
+
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
 
 function esConsultaFactura(t) {
@@ -2680,6 +2741,16 @@ async function processMessage(from, userText) {
   // lead que llega desde una publicidad de Instagram
   var refPublicidad = referralPorTelefono.get(String(from)) || "";
   var esPrimerMensaje = !stateObj.state || stateObj.state === "START";
+  // mensaje precargado de la publicidad con la marca ("combos de SOUL" / "combos de EZVIZ"):
+  // se responde directo con la lista de combos de esa marca, sin preguntar cual vio
+  var marcaPedida = marcaCombosPedida(userText);
+  if (marcaPedida) {
+    var respMarca = await respuestaCombosDeMarca(from, marcaPedida, stateObj.data || {});
+    if (respMarca) {
+      if (esPrimerMensaje) crearSeguimiento(from, userText);
+      return respMarca;
+    }
+  }
   if (isInstagramLead(userText) || (refPublicidad && esPrimerMensaje)) {
     userStates.set(from, { state: "CONV", data: { origen: "instagram", publicacion: refPublicidad } });
     crearSeguimiento(from, userText);
@@ -2955,7 +3026,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "anti-bot-4";
+var BUILD_TAG = "ads-marca-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

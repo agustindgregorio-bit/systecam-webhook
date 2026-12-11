@@ -436,6 +436,7 @@ function looksLikeService(text) {
 }
 
 var rateMap = new Map();
+var RATE_LIMIT_MSG = "Recibi muchos mensajes seguidos \u{1F605} Para no marearte, seguimos en un rato o te paso con una persona: escribi *menu*.";
 function rateAllowed(from) {
   var now = Date.now();
   var arr = (rateMap.get(from) || []).filter(function (t) { return now - t < 3600000; });
@@ -1308,7 +1309,8 @@ function filtrarCatalogo(catalog) {
 
 async function handleConversational(from, userText, data) {
   if (!rateAllowed(from)) {
-    return { msg: "Recibi muchos mensajes seguidos 😅 Para no marearte, seguimos en un rato o te paso con una persona: escribi *menu*." };
+    await avisarLimite(from, userText);
+    return { msg: RATE_LIMIT_MSG };
   }
   if (isBlocked(userText)) {
     return { msg: BLOCKED_REPLY };
@@ -2383,6 +2385,25 @@ async function handleSport(from, userText, data) {
 
 var FALLBACK_NO_ENTIENDO = "Disculpá, no entendí tu pregunta 🙏 Todavía estoy aprendiendo. Enseguida se pone en contacto alguien del staff.";
 
+async function avisarLimite(from, userText) {
+  try {
+    var st = userStates.get(from) || { data: {} };
+    var d = st.data || {};
+    if (d.avisoLimite) return;
+    d.avisoLimite = true;
+    var pub = referralPorTelefono.get(String(from)) || "";
+    var aviso = "NO PUDE RESPONDER (necesita atencion del equipo)\n";
+    aviso += "Telefono: " + from + "\n";
+    aviso += "Publicacion: " + (pub || "sin dato") + "\n";
+    aviso += "Motivo: supero el limite de 15 mensajes por hora (cliente muy interesado, el bot lo freno)\n";
+    aviso += "Consulta: \"" + String(userText || "").slice(0, 200) + "\"\n";
+    aviso += "Se le aviso al cliente que escriba menu o que seguimos en un rato.";
+    await encolarAviso(aviso);
+  } catch (e) {
+    console.error("avisarLimite:", e.message);
+  }
+}
+
 async function avisarNoRespondido(from, userText, motivo) {
   try {
     var st = userStates.get(from) || { data: {} };
@@ -2793,7 +2814,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "plazo-entrega-3";
+var BUILD_TAG = "aviso-limite-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

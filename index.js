@@ -503,9 +503,11 @@ function scorePromo(pr, toksArr, rawNorm) {
   }
   var flat = rawNorm.replace(/[^a-z0-9]/g, " ");
   function mentioned(desc) {
+    // solo cuenta si el cliente nombro el modelo (token con numero), no la marca ni el tipo
     var pt = toks(desc || "");
     for (var j = 0; j < pt.length; j++) {
-      if (pt[j].length >= 4 && flat.indexOf(pt[j]) >= 0) return true;
+      var w = pt[j];
+      if (w.length >= 3 && /[0-9]/.test(w) && coincideModelo(flat, w)) return true;
     }
     return false;
   }
@@ -2667,7 +2669,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "modelos-exactos-1";
+var BUILD_TAG = "combos-por-modelo-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

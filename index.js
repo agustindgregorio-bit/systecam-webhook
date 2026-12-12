@@ -3026,7 +3026,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "reporte-1";
+var BUILD_TAG = "no-texto-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3295,6 +3295,9 @@ app.post("/webhook", async function(req, res) {
           var dNoTexto = estNoTexto.data || {};
           if (!dNoTexto.noTextoAvisado) {
             dNoTexto.noTextoAvisado = true;
+            // la pregunta que se le hace ofrece 1) staff 2) finalizar: se deja armada la respuesta
+            dNoTexto.cierrePendiente = true;
+            dNoTexto.cierrePorFallback = true;
             userStates.set(from, { state: estNoTexto.state || "CONV", data: dNoTexto });
             await sendWhatsApp(from, "Solo puedo responder preguntas escritas 😊 ¿Querés que te derive con alguien del staff?\n\n1) Hablar con alguien del staff\n2) Finalizar la conversación");
             await avisarNoRespondido(from, "[" + msgType + "]", "mando un mensaje que no es texto (" + msgType + ")");

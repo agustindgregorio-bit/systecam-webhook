@@ -294,11 +294,13 @@ var ADM_APP_ID = "6a68d0fd479a5dbdc16652fb";
 var ADM_REST = "https://base44.app/api/apps/" + ADM_APP_ID + "/entities/";
 var BASE44_PAT = process.env.BASE44_PAT;
 
-async function restList(entity, limit) {
+async function restList(entity, limit, skip) {
   try {
     var headers = { "Accept": "application/json" };
     if (BASE44_PAT) { headers["Authorization"] = "Bearer " + BASE44_PAT; }
-    var res = await fetch(ADM_REST + entity + "?limit=" + (limit || 300), { headers: headers });
+    var url = ADM_REST + entity + "?limit=" + (limit || 300);
+    if (skip) url += "&skip=" + skip;
+    var res = await fetch(url, { headers: headers });
     if (!res.ok) { console.error("REST " + entity + " status " + res.status); return null; }
     var j = await res.json();
     if (Array.isArray(j)) return j;
@@ -309,6 +311,26 @@ async function restList(entity, limit) {
     console.error("REST " + entity + " error: " + err.message);
     return null;
   }
+}
+
+// trae TODAS las filas de una entidad de ADM, paginando (antes cortaba en 300 y
+// se quedaban afuera productos del catalogo)
+async function restListAll(entity, pageSize) {
+  var size = pageSize || 200;
+  var out = [], vistos = {}, skip = 0, vueltas = 0;
+  while (vueltas < 12) {
+    var page = await restList(entity, size, skip);
+    if (!page || !page.length) break;
+    var nuevos = 0;
+    for (var i = 0; i < page.length; i++) {
+      var id = String((page[i] && page[i].id) || ("x" + skip + i));
+      if (!vistos[id]) { vistos[id] = true; out.push(page[i]); nuevos++; }
+    }
+    if (!nuevos || page.length < size) break;
+    skip += size;
+    vueltas++;
+  }
+  return out;
 }
 
 function publicPrice(it) {
@@ -323,9 +345,9 @@ function publicPrice(it) {
 }
 
 async function buildCatalogFromAdm() {
-  var items = await restList("ItemBase", 300);
+  var items = await restListAll("ItemBase", 200);
   if (!items || !items.length) return null;
-  var promosRaw = await restList("MarketingPromo", 50);
+  var promosRaw = await restListAll("MarketingPromo", 100);
   var productos = [];
   var byId = {};
   for (var i = 0; i < items.length; i++) {
@@ -3111,7 +3133,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ezviz-wifi-1";
+var BUILD_TAG = "ezviz-wifi-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

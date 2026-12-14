@@ -795,10 +795,10 @@ function esConsultaEzvizWifi(t) {
 }
 
 function esCamaraWifiEzviz(p) {
-  var txt = normTxt((p.descripcion || "") + " " + (p.caracteristicas || "") + " " + (p.modelo || ""));
-  // fuera grabadores, memorias, soportes y cables: el aviso es de camaras
-  if (/nvr|dvr|grabador|memoria|micro ?sd|soporte|fuente|cable|adaptador|chicote|balun/.test(txt)) return false;
-  return txt.indexOf("wifi") >= 0 || txt.indexOf("inalambric") >= 0 || txt.indexOf("wireless") >= 0;
+  var txt = normTxt((p.descripcion || "") + " " + (p.modelo || "") + " " + (p.caracteristicas || ""));
+  // fuera accesorios y equipos que no son camaras: el aviso es de camaras WiFi
+  if (/nvr|dvr|grabador|cerradura|soporte|panel solar|tag |kit alarma|sirena|sensor|boton de emergencia|memoria|micro ?sd|portero visor|mirilla|fuente|cable|adaptador|chicote|balun/.test(txt)) return false;
+  return /ip\/wifi|camara|babycam|bateria recargable/.test(txt);
 }
 
 async function respuestaEzvizWifi(from, userText, data) {
@@ -811,6 +811,7 @@ async function respuestaEzvizWifi(from, userText, data) {
   if (!camaras.length) {
     camaras = productos.filter(function (p) { return categoriaProducto(p.descripcion || "") === "camara"; });
   }
+  camaras.sort(function (a, b) { return (a.precio || 0) - (b.precio || 0); });
   var promos = combosDeMarca(filtrado.promos || [], todos, "ezviz");
   if (!camaras.length && !promos.length) return null;
 
@@ -819,7 +820,7 @@ async function respuestaEzvizWifi(from, userText, data) {
   d.ultimoProducto = "cámaras WiFi Ezviz (lista)";
 
   var opciones = [], lineas = [], n = 0;
-  var combosVisibles = promos.slice(0, 5);
+  var combosVisibles = promos.slice(0, 6);
   if (combosVisibles.length) {
     lineas.push("Estas son las *promos de cámaras WiFi Ezviz* 🎁");
     combosVisibles.forEach(function (pr) {
@@ -830,7 +831,7 @@ async function respuestaEzvizWifi(from, userText, data) {
     });
   }
 
-  var modelosVisibles = camaras.slice(0, 5);
+  var modelosVisibles = camaras.slice(0, 6);
   if (modelosVisibles.length) {
     lineas.push("");
     lineas.push(combosVisibles.length ? "Y las cámaras solas, con su precio:" : "Estas son las *cámaras WiFi Ezviz* que tenemos 📷");

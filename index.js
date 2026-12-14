@@ -817,7 +817,8 @@ function esConsultaEzvizWifi(t) {
 }
 
 function esCamaraWifiEzviz(p) {
-  var txt = normTxt((p.descripcion || "") + " " + (p.modelo || "") + " " + (p.caracteristicas || ""));
+  // solo la descripcion y el modelo: las caracteristicas nombran "soporte microSD" y no es un accesorio
+  var txt = normTxt((p.descripcion || "") + " " + (p.modelo || ""));
   // fuera accesorios y equipos que no son camaras: el aviso es de camaras WiFi
   if (/nvr|dvr|grabador|cerradura|soporte|panel solar|tag |kit alarma|sirena|sensor|boton de emergencia|memoria|micro ?sd|portero visor|mirilla|fuente|cable|adaptador|chicote|balun/.test(txt)) return false;
   return /ip\/wifi|camara|babycam|bateria recargable/.test(txt);
@@ -3133,7 +3134,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "catalogo-diag";
+var BUILD_TAG = "ezviz-wifi-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

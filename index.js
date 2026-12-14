@@ -3133,7 +3133,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ezviz-wifi-3";
+var BUILD_TAG = "catalogo-diag";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3336,6 +3336,27 @@ app.get("/reporte", async function (req, res) {
     avisos: avisos.map(function (a) { return { ts: a.ts, enviado: !!a.enviado, texto: String(a.texto || "").slice(0, 400) }; }),
     leads_total: leads.length,
     leads: leads
+  });
+});
+
+app.get("/catalogo", async function (req, res) {
+  if (String(req.query.clave || "") !== CRON_KEY) return res.status(403).json({ error: "no autorizado" });
+  var a = await restList("ItemBase", 300);
+  var b = await restList("ItemBase", 1000);
+  var c = await restListAll("ItemBase", 200);
+  var cat = await fetchCatalog();
+  var prods = (cat && cat.productos) || [];
+  var ez = prods.filter(function (p) { return normTxt(p.marca || "").indexOf("ezviz") >= 0; });
+  var cams = ez.filter(esCamaraWifiEzviz);
+  res.json({
+    build: BUILD_TAG,
+    filas_300: a ? a.length : null,
+    filas_1000: b ? b.length : null,
+    filas_paginado: c ? c.length : null,
+    catalogo_productos: prods.length,
+    ezviz: ez.length,
+    ezviz_wifi: cams.length,
+    camaras: cams.map(function (p) { return p.descripcion; })
   });
 });
 

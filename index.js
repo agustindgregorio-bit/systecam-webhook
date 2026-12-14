@@ -782,6 +782,82 @@ async function respuestaCombosDeMarca(from, marca, data) {
   return { msg: msg };
 }
 
+// publicidad de instalacion de camaras WiFi Ezviz: promos + modelos con precio
+function esConsultaEzvizWifi(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  if (n.indexOf("ezviz") < 0) return false;
+  // si nombra un modelo concreto (h8c, h9c, c6n...) lo resuelve el flujo de producto
+  if (/[0-9]/.test(n)) return false;
+  var camara = /camara|camaras|domo|bullet|babycam|vigilancia|instalar|instalacion|instalaciones|monitoreo/.test(n);
+  var wifi = /wifi|inalambric|wireless|sin cables/.test(n);
+  return camara || wifi;
+}
+
+function esCamaraWifiEzviz(p) {
+  var txt = normTxt((p.descripcion || "") + " " + (p.caracteristicas || "") + " " + (p.modelo || ""));
+  // fuera grabadores, memorias, soportes y cables: el aviso es de camaras
+  if (/nvr|dvr|grabador|memoria|micro ?sd|soporte|fuente|cable|adaptador|chicote|balun/.test(txt)) return false;
+  return txt.indexOf("wifi") >= 0 || txt.indexOf("inalambric") >= 0 || txt.indexOf("wireless") >= 0;
+}
+
+async function respuestaEzvizWifi(from, userText, data) {
+  var catalog = await fetchCatalog();
+  if (!catalog) return null;
+  var filtrado = filtrarCatalogo(catalog);
+  var todos = filtrado.productos || [];
+  var productos = todos.filter(function (p) { return normTxt(p.marca || "").indexOf("ezviz") >= 0; });
+  var camaras = productos.filter(esCamaraWifiEzviz);
+  if (!camaras.length) {
+    camaras = productos.filter(function (p) { return categoriaProducto(p.descripcion || "") === "camara"; });
+  }
+  var promos = combosDeMarca(filtrado.promos || [], todos, "ezviz");
+  if (!camaras.length && !promos.length) return null;
+
+  var d = data || {};
+  d.origen = d.origen || "instagram";
+  d.ultimoProducto = "cámaras WiFi Ezviz (lista)";
+
+  var opciones = [], lineas = [], n = 0;
+  var combosVisibles = promos.slice(0, 5);
+  if (combosVisibles.length) {
+    lineas.push("Estas son las *promos de cámaras WiFi Ezviz* 🎁");
+    combosVisibles.forEach(function (pr) {
+      n++;
+      opciones.push({ tipo: "combo", id: pr.id, titulo: pr.titulo });
+      var pp = money(pr.precio_promo);
+      lineas.push(n + ") *" + pr.titulo + "*" + (pp ? " - " + pp : ""));
+    });
+  }
+
+  var modelosVisibles = camaras.slice(0, 5);
+  if (modelosVisibles.length) {
+    lineas.push("");
+    lineas.push(combosVisibles.length ? "Y las cámaras solas, con su precio:" : "Estas son las *cámaras WiFi Ezviz* que tenemos 📷");
+    modelosVisibles.forEach(function (p) {
+      n++;
+      opciones.push({ tipo: "producto", id: p.id, titulo: p.descripcion });
+      var pr = money(p.precio);
+      lineas.push(n + ") *" + (p.descripcion || "") + "*" + (pr ? " - " + pr : ""));
+    });
+  }
+
+  var restantes = camaras.length - modelosVisibles.length;
+  recordarOpciones(from, opciones);
+  userStates.set(from, { state: "CONV", data: d });
+
+  var msg = "¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.\n\n";
+  msg += lineas.join("\n");
+  msg += "\n\nDecime el *número* del que te interesa y te paso el detalle completo.";
+  if (esConsultaInstalacion(userText)) {
+    msg += "\n\nLa instalación también la hacemos nosotros: la coordinamos con el equipo 😊";
+  }
+  if (restantes > 0) msg += "\n\nHay " + restantes + " modelo" + (restantes === 1 ? "" : "s") + " más de cámaras WiFi Ezviz.";
+  msg += "\n\n🛒 Si querés ver todos los productos y combos: " + TIENDA_URL;
+  msg += "\n\nY si preferís que te hable alguien del staff, escribí *asesor* 😊";
+  return { msg: msg };
+}
+
 var TERMINOS_FACTURA = ["factura", "facturas", "facturacion", "facturamos", "comprobante", "factura a", "factura b", "responsable inscripto", "monotributo", "iva"];
 
 function esConsultaFactura(t) {
@@ -2751,6 +2827,14 @@ async function processMessage(from, userText) {
       return respMarca;
     }
   }
+  // publicidad de instalacion de camaras WiFi Ezviz
+  if (esConsultaEzvizWifi(userText)) {
+    var respEzviz = await respuestaEzvizWifi(from, userText, stateObj.data || {});
+    if (respEzviz) {
+      if (esPrimerMensaje) crearSeguimiento(from, userText);
+      return respEzviz;
+    }
+  }
   if (isInstagramLead(userText) || (refPublicidad && esPrimerMensaje)) {
     userStates.set(from, { state: "CONV", data: { origen: "instagram", publicacion: refPublicidad } });
     crearSeguimiento(from, userText);
@@ -3026,7 +3110,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "no-texto-1";
+var BUILD_TAG = "ezviz-wifi-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

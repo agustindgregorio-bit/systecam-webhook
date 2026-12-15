@@ -116,8 +116,8 @@ function guardarMensajeCrudo(phone, texto) {
       for (var i = 0; i < arr.length; i++) { if (arr[i].clave === "registro_mensajes") row = arr[i]; }
       var lista = [];
       if (row) { try { lista = JSON.parse(row.valor || "[]"); } catch (e) { lista = []; } }
-      lista.push({ t: new Date().toISOString(), telefono: phone, texto: String(texto || "").slice(0, 500) });
-      lista = lista.slice(-60);
+      lista.push({ t: new Date().toISOString(), telefono: phone, texto: String(texto || "").slice(0, 300) });
+      lista = lista.slice(-40);
       var cuerpo = JSON.stringify({ clave: "registro_mensajes", valor: JSON.stringify(lista) });
       if (row) {
         await fetch(ADM_REST + "ConfiguracionSistema/" + row.id, { method: "PUT", headers: authHeaders(), body: cuerpo });
@@ -2150,6 +2150,19 @@ function isInstagramLead(t) {
   return pide && info && prod;
 }
 
+// mensajes que solo saludan o piden info en general (esos reciben el saludo de Instagram)
+function esConsultaGenerica(t) {
+  var n = normTxt(t || "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!n) return true;
+  if (n.length > 30) return false;
+  var permitidas = ["hola","holaa","buenas","buen","dia","dias","tardes","noches","info","informacion","consulta","consultar","cesy","que","tal","como","estas","hay","algo","mas","precio","precios","lista","catalogo","productos","promos","promociones","combos","hola buenas","buenas tardes","buenas noches","buen dia"];
+  var tokens = n.split(" ");
+  for (var i = 0; i < tokens.length; i++) {
+    if (tokens[i] && permitidas.indexOf(tokens[i]) < 0) return false;
+  }
+  return true;
+}
+
 function saludoInstagram(publicacion) {
   var msg = "¡Hola! Soy *Cesy* de *Systecam* 😊 Gracias por escribirnos desde Instagram.";
   if (publicacion) msg += "\n\nVi que llegaste desde la publicación *" + publicacion + "*.";
@@ -2761,6 +2774,8 @@ app.get("/simular", async function (req, res) {
   // silencio=1: corre el flujo pero no encola avisos al grupo (para pruebas)
   var silencio = String(req.query.silencio || "") === "1";
   modoSilencioso = silencio;
+  var pub = String(req.query.pub || "");
+  if (pub) referralPorTelefono.set(String(tel), pub);
   try {
     var r = await processMessage(tel, texto);
     // igual que en el webhook: se guarda el hilo para que el aviso lo incluya
@@ -2859,9 +2874,23 @@ async function processMessage(from, userText) {
       return respEzviz;
     }
   }
+  // si el primer mensaje trae referencia de publicidad pero es una consulta concreta
+  // (ej. "cuanto cuesta la instalacion"), se sigue el flujo normal en vez del saludo seco
+  if (refPublicidad && esPrimerMensaje && !isInstagramLead(userText) && !esConsultaGenerica(userText)) {
+    userStates.set(from, { state: "CONV", data: { origen: "instagram", publicacion: refPublicidad } });
+    crearSeguimiento(from, userText);
+    await notificarEquipo(from, 'Escribio desde la publicidad: "' + String(userText || "").slice(0, 200) + '"', "", false);
+    var respConcreta = await handleConversational(from, userText, { origen: "instagram", publicacion: refPublicidad });
+    if (respConcreta) {
+      await avisarConsulta(from, userText, respConcreta);
+      return respConcreta;
+    }
+  }
   if (isInstagramLead(userText) || (refPublicidad && esPrimerMensaje)) {
     userStates.set(from, { state: "CONV", data: { origen: "instagram", publicacion: refPublicidad } });
     crearSeguimiento(from, userText);
+    // un lead que llega por una publicidad se informa siempre al grupo
+    await notificarEquipo(from, 'Escribio desde la publicidad: "' + String(userText || "").slice(0, 200) + '"', "", false);
     return { msg: saludoInstagram(refPublicidad) };
   }
   // si estaba pendiente de seguimiento y respondio, se cancela
@@ -3134,7 +3163,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ezviz-wifi-4";
+var BUILD_TAG = "lead-aviso-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

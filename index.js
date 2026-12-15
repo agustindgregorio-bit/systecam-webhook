@@ -1373,6 +1373,75 @@ function esConsultaComboPropio(t) {
   return false;
 }
 
+// precio de la instalacion: se toma de los servicios de ADM
+// ("Instalación y configuración - 01 cámara analógicas y/o IP-WiFi", 02, 03, 04)
+var instalacionCache = { at: 0, mapa: null };
+
+async function preciosInstalacion() {
+  var ahora = Date.now();
+  if (instalacionCache.mapa && (ahora - instalacionCache.at) < 10 * 60000) return instalacionCache.mapa;
+  var rows = await restListAll("ItemBase", 200);
+  var mapa = {};
+  (rows || []).forEach(function (it) {
+    if (String(it.tipo || "") !== "servicio") return;
+    var d = normTxt(it.descripcion || "");
+    if (d.indexOf("instalacion y configuracion") < 0) return;
+    var m = d.match(/- *0?([1-9]) /);
+    if (!m) return;
+    var precio = publicPrice(it);
+    if (precio) mapa[parseInt(m[1], 10)] = precio;
+  });
+  instalacionCache = { at: ahora, mapa: mapa };
+  return mapa;
+}
+
+function cantidadCamaras(t) {
+  var n = normTxt(t || "");
+  var m = n.match(/(\d{1,2})\s*(camaras?|equipos?|puntos?|canales?)/);
+  if (m) return parseInt(m[1], 10);
+  var palabras = { una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+  var mp = n.match(/\b(una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(camaras?)\b/);
+  if (mp) return palabras[mp[1]];
+  var solo = n.replace(/[^0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (solo.length === 1 && /^\d{1,2}$/.test(solo[0])) return parseInt(solo[0], 10);
+  return 0;
+}
+
+async function respuestaInstalacion(from, userText, data) {
+  var d = data || {};
+  var n = normTxt(userText || "");
+  var hablaInstalacion = /instalacion|instalaciones|instalar|colocar|colocacion|mano de obra/.test(n);
+  var preguntaPrecio = /precio|precios|cuesta|cuanto|valor|vale|sale|costo|presupuesto|tarifa/.test(n);
+  var cant = cantidadCamaras(userText);
+  var esperando = !!d.esperandoCamaras;
+
+  if (!hablaInstalacion && !esperando) return null;
+  if (!esperando && !preguntaPrecio && !(hablaInstalacion && cant > 0)) return null;
+
+  var mapa = await preciosInstalacion();
+  d.esperandoCamaras = false;
+
+  if (!cant) {
+    d.esperandoCamaras = true;
+    d.ultimoProducto = "instalación y configuración (consulta de precio)";
+    return { msg: "El valor depende de la cantidad de cámaras, y la locación donde se realice la instalación puede sumar viáticos. ¿Cuántas cámaras pensás instalar? 😊" };
+  }
+
+  if (cant >= 1 && cant <= 4 && mapa[cant]) {
+    var precio = money(mapa[cant]);
+    d.ultimoProducto = "instalación y configuración - " + cant + " cámara" + (cant === 1 ? "" : "s");
+    d.ultimoPrecio = precio || "";
+    d.cierrePendiente = true;
+    d.cierrePorFallback = true;
+    return { msg: "La *instalación y configuración de " + cant + " cámara" + (cant === 1 ? "" : "s") + "* analógicas y/o IP-WiFi sale *" + precio + "* 😊\n\nSi la locación queda lejos puede sumar viáticos.\n\n" + CIERRE_PREGUNTA };
+  }
+
+  // 5 o mas camaras: lo coordina el equipo
+  d.ultimoProducto = "instalación y configuración - " + cant + " cámaras (más de 4)";
+  await notificarEquipo(from, 'Pidió precio de instalación para ' + cant + ' cámaras (más de 4)', d.ultimoProducto, false);
+  return { msg: "Para instalaciones de " + cant + " cámaras lo coordinamos con el equipo 😊 Ya les pasé tu consulta y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13." };
+}
+
 function esConsultaInstalacion(t) {
   var n = normTxt(t || "");
   var instala = n.indexOf("instala") >= 0 || n.indexOf("instalacion") >= 0 || n.indexOf("instalan") >= 0 || n.indexOf("montaje") >= 0;
@@ -1781,6 +1850,14 @@ async function handleConversational(from, userText, data) {
       userStates.set(from, { state: "CONV", data: data });
       return { msg: respComboDos.msg };
     }
+  }
+
+  // precio de la instalacion segun la cantidad de camaras (servicios de ADM)
+  var respInstalacion = await respuestaInstalacion(from, userText, data);
+  if (respInstalacion) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return respInstalacion;
   }
 
   // instalaciones de camaras y otros servicios (respuesta validada)
@@ -2866,6 +2943,15 @@ async function processMessage(from, userText) {
       return respMarca;
     }
   }
+  // precio de la instalacion: tiene prioridad sobre la lista de camaras
+  var instPrimer = await respuestaInstalacion(from, userText, stateObj.data || {});
+  if (instPrimer) {
+    var dInst = (userStates.get(from) || {}).data || stateObj.data || {};
+    userStates.set(from, { state: "CONV", data: dInst });
+    if (esPrimerMensaje) crearSeguimiento(from, userText);
+    await avisarConsulta(from, userText, instPrimer);
+    return instPrimer;
+  }
   // publicidad de instalacion de camaras WiFi Ezviz
   if (esConsultaEzvizWifi(userText)) {
     var respEzviz = await respuestaEzvizWifi(from, userText, stateObj.data || {});
@@ -3163,7 +3249,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "lead-aviso-1";
+var BUILD_TAG = "instalacion-precios-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

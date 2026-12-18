@@ -1461,7 +1461,7 @@ async function respuestaListaCamaras(from, data) {
   var catalog = await fetchCatalog();
   if (!catalog) return null;
   var filtrado = filtrarCatalogo(catalog);
-  var camaras = (filtrado.productos || []).filter(esCamaraDelCatalogo);
+  var camaras = (filtrado.productos || []).filter(esCamaraDelCatalogo).filter(function (p) { return p.precio; });
   if (!camaras.length) return null;
   camaras.sort(function (a, b) { return (a.precio || 0) - (b.precio || 0); });
   var visibles = camaras.slice(0, 6);
@@ -3297,7 +3297,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diccionario-3";
+var BUILD_TAG = "diccionario-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

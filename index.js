@@ -1442,6 +1442,44 @@ async function respuestaInstalacion(from, userText, data) {
   return { msg: "Para instalaciones de " + cant + " cámaras lo coordinamos con el equipo 😊 Ya les pasé tu consulta y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13." };
 }
 
+// "quiero ver las camaras que tienen": lista numerada de camaras + tienda
+function esConsultaListaCamaras(t) {
+  var n = normTxt(t || "");
+  if (!n) return false;
+  if (!/camaras|camara/.test(n)) return false;
+  if (/[0-9]/.test(n)) return false; // si nombra un modelo lo resuelve el flujo de producto
+  return /ver|mostrar|mostrame|listado|lista|cuales|que tienen|que manejan|tienen|tenes|opciones|modelos|disponibles/.test(n);
+}
+
+function esCamaraDelCatalogo(p) {
+  var txt = normTxt((p.descripcion || "") + " " + (p.modelo || ""));
+  if (/nvr|dvr|grabador|memoria|micro ?sd|soporte|fuente|cable|adaptador|kit alarma|sirena|sensor|cerradura|portero|mirilla|boton/.test(txt)) return false;
+  return /camara|domo|bullet|babycam|ip\/wifi/.test(txt);
+}
+
+async function respuestaListaCamaras(from, data) {
+  var catalog = await fetchCatalog();
+  if (!catalog) return null;
+  var filtrado = filtrarCatalogo(catalog);
+  var camaras = (filtrado.productos || []).filter(esCamaraDelCatalogo);
+  if (!camaras.length) return null;
+  camaras.sort(function (a, b) { return (a.precio || 0) - (b.precio || 0); });
+  var visibles = camaras.slice(0, 6);
+  var d = data || {};
+  d.ultimoProducto = "cámaras (listado)";
+  userStates.set(from, { state: "CONV", data: d });
+  var lineas = visibles.map(function (p, i) {
+    var pr = money(p.precio);
+    return (i + 1) + ") *" + (p.descripcion || "") + "*" + (pr ? " - " + pr : "");
+  }).join("\n");
+  recordarOpciones(from, visibles.map(function (p) { return { tipo: "producto", id: p.id, titulo: p.descripcion }; }));
+  var msg = "Estas son algunas de nuestras cámaras 📷\n\n" + lineas;
+  msg += "\n\nDecime el *número* del que quieras ver el detalle completo.";
+  if (camaras.length > visibles.length) msg += "\n\nTenemos " + camaras.length + " modelos en total.";
+  msg += "\n\n🛒 Y podés ver todos los modelos y productos acá: " + TIENDA_URL;
+  return { msg: msg };
+}
+
 function esConsultaInstalacion(t) {
   var n = normTxt(t || "");
   var instala = n.indexOf("instala") >= 0 || n.indexOf("instalacion") >= 0 || n.indexOf("instalan") >= 0 || n.indexOf("montaje") >= 0;
@@ -1787,7 +1825,7 @@ async function handleConversational(from, userText, data) {
   if (esConsultaStockGenerica(userText)) {
     data.noMatch = 0;
     userStates.set(from, { state: "CONV", data: data });
-    return { msg: "Decime qué producto te interesa: *marca y modelo* y te confirmo stock enseguida 😊" };
+    return { msg: "Decime la *marca y el modelo* del producto y te confirmo el stock enseguida 😊 Si es una promo, contame cuál (por ejemplo las promos de Soul o la promo de cámaras Ezviz)." };
   }
 
   // medios de pago en cuotas (respuesta validada por el equipo)
@@ -1849,6 +1887,16 @@ async function handleConversational(from, userText, data) {
       }
       userStates.set(from, { state: "CONV", data: data });
       return { msg: respComboDos.msg };
+    }
+  }
+
+  // "quiero ver las camaras que tienen"
+  if (esConsultaListaCamaras(userText)) {
+    var respCamaras = await respuestaListaCamaras(from, data);
+    if (respCamaras) {
+      data.noMatch = 0;
+      userStates.set(from, { state: "CONV", data: data });
+      return respCamaras;
     }
   }
 
@@ -3249,7 +3297,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "instalacion-precios-1";
+var BUILD_TAG = "diccionario-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
@@ -3530,9 +3578,25 @@ app.post("/webhook", async function(req, res) {
     mensajesEntrantes.push({ at: new Date().toISOString(), from: from, tipo: msgType, texto: crudo });
     if (mensajesEntrantes.length > 50) mensajesEntrantes.shift();
     guardarMensajeCrudo(from, crudo);
+    if (msgType === "image") {
+      // manda la foto de un producto: se le ofrece la tienda, donde lo ve con imagenes y detalles
+      try {
+        var estFoto = userStates.get(from) || { state: "CONV", data: {} };
+        var dFoto = estFoto.data || {};
+        if (!dFoto.fotoTiendaOfrecida) {
+          dFoto.fotoTiendaOfrecida = true;
+          userStates.set(from, { state: estFoto.state || "CONV", data: dFoto });
+          await sendWhatsApp(from, "Te paso el link de nuestra Tienda Nube: https://systecam.mitiendanube.com/productos\n\nAhí ves cada producto con sus imágenes, características y precio 😊");
+        }
+      } catch (e) {
+        console.error("foto:", e.message);
+      }
+      console.log("Imagen respondida con la tienda");
+      return;
+    }
     if (msgType !== "text") {
-      // audios, imagenes, videos, documentos o stickers: se pide que lo escriban y se avisa al grupo
-      var tiposConRespuesta = ["audio", "image", "video", "document", "sticker", "unsupported"];
+      // audios, videos, documentos o stickers: se pide que lo escriban y se avisa al grupo
+      var tiposConRespuesta = ["audio", "video", "document", "sticker", "unsupported"];
       if (tiposConRespuesta.indexOf(msgType) >= 0) {
         try {
           var estNoTexto = userStates.get(from) || { state: "CONV", data: {} };

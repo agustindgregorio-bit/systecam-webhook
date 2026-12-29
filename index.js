@@ -1707,7 +1707,7 @@ async function handleConversational(from, userText, data) {
       var detalleHandoff = 'Eligio: "Que lo contacte una persona del equipo"';
       if (data.ultimaConsulta) detalleHandoff += ' | Venia consultando: "' + String(data.ultimaConsulta).slice(0, 200) + '"';
       await notificarEquipo(from, detalleHandoff, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
-      userStates.set(from, { state: "END_NO_THANKS", data: {} });
+      userStates.set(from, { state: "END_NO_THANKS", data: { avisoConsultaEnviado: true } });
       return { msg: HANDOFF_DONE };
     }
     if (/^(b|no|no gracias|nop|nope)$/.test(r)) {
@@ -1731,7 +1731,7 @@ async function handleConversational(from, userText, data) {
     if (data.ultimoProducto) cierre += ' del *' + data.ultimoProducto + '*' + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '');
     cierre += ' de dos formas:\n\n🛒 *Por la tienda online* (la terminás vos en el momento):\n' + TIENDA_COMBOS + '\n\n💬 *Con una persona del equipo* por WhatsApp, y pagás con *Mercado Pago*. Si preferís esta opción, te escribimos a este mismo número en horario de atención (lunes a viernes de 9 a 18 y sábados de 9 a 13).';
     data.handoffOffered = false;
-    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    userStates.set(from, { state: "END_NO_THANKS", data: { avisoConsultaEnviado: true } });
     return { msg: cierre };
   }
 
@@ -1946,7 +1946,7 @@ async function handleConversational(from, userText, data) {
     var detallePersona = 'Pidio hablar con una persona del equipo';
     if (data.ultimaConsulta && data.ultimaConsulta !== userText) detallePersona += ' | Venia consultando: "' + String(data.ultimaConsulta).slice(0, 200) + '"';
     await notificarEquipo(from, detallePersona, data.ultimoProducto ? data.ultimoProducto + (data.ultimoPrecio ? ' (' + data.ultimoPrecio + ')' : '') : '', false);
-    userStates.set(from, { state: "END_NO_THANKS", data: {} });
+    userStates.set(from, { state: "END_NO_THANKS", data: { avisoConsultaEnviado: true } });
     return { msg: "¡Perfecto! Ya le pasé tus datos al equipo y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13 😊" };
   }
 
@@ -3323,7 +3323,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-todo-2";
+var BUILD_TAG = "aviso-todo-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

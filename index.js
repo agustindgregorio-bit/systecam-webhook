@@ -1442,15 +1442,6 @@ async function respuestaInstalacion(from, userText, data) {
   return { msg: "Para instalaciones de " + cant + " cámaras lo coordinamos con el equipo 😊 Ya les pasé tu consulta y te escriben enseguida, en horario de atención de lunes a viernes de 9 a 18 y sábados de 9 a 13." };
 }
 
-// piden el catalogo de camaras Ezviz en PDF (el mismo del flujo de cliente particular)
-function pideCatalogoEzvizPdf(t) {
-  var n = normTxt(t || "");
-  if (!n) return false;
-  if (/ezviz/.test(n) && /catalogo|pdf|folleto|lista/.test(n)) return true;
-  if (/pdf/.test(n) && /catalogo|lista|folleto|camaras?/.test(n)) return true;
-  return false;
-}
-
 // "quiero ver las camaras que tienen": lista numerada de camaras + tienda
 function esConsultaListaCamaras(t) {
   var n = normTxt(t || "");
@@ -2653,8 +2644,6 @@ async function sendWhatsAppVideo(to, url, caption) {
 
 // ============ SYSTECAM SPORT (consultas que llegan por publicidad) ============
 var SPORT_LINK = "https://systecamsport.com/muestra";
-var CATALOGO_EZVIZ_PDF = "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/d65e0d2e8_8a2f1096c_CatalogoCamarasWiFiEzviz.pdf";
-
 var SPORT_PDF = "https://base44.app/api/apps/6a62196e2adcb0256123773e/files/mp/public/6a62196e2adcb0256123773e/f52ed92fd_75821fdc8_SYSTECAM_Sport_Propuesta_Comercial_2026.pdf";
 var sportAvisado = new Set();
 
@@ -2882,14 +2871,17 @@ async function avisarConsulta(from, userText, resultado) {
     var hayPrecio = bajo.indexOf("precio") >= 0 || msg.indexOf("$") >= 0;
     var hayLista = msg.indexOf("1) *") >= 0;
     var producto = d.ultimoProducto || "";
-    // si no hubo producto, precio ni lista de opciones, no se avisa (saludos, charla suelta)
-    if (!hayPrecio && !hayLista && !producto) return;
+    // se avisa por CUALQUIER consulta del cliente: solo se saltean los saludos
+    // sueltos y el pedido de menu, que no son una consulta
+    var charlaSuelta = esConsultaGenerica(userText) || /^\s*(menu|menú|opciones)\s*$/i.test(String(userText || ""));
+    var esMenu = msg.indexOf("Selecciona que tipo de cliente") >= 0 || msg.indexOf(MAIN_MENU) >= 0;
+    if (!hayPrecio && !hayLista && !producto && (charlaSuelta || esMenu)) return;
 
     d.avisoConsultaEnviado = true;
     var pub = referralPorTelefono.get(String(from)) || "";
     var titulo = (hayPrecio || hayLista)
       ? "PIDIO PRECIO (posible cliente, vino de publicidad)"
-      : "CONSULTA DE PRODUCTO (interes inicial)";
+      : (producto ? "CONSULTA DE PRODUCTO (interes inicial)" : "CONSULTA (necesita seguimiento del equipo)");
     var aviso = titulo + "\n";
     aviso += "Telefono: " + from + "\n";
     aviso += "Publicacion: " + (pub || "sin dato") + "\n";
@@ -3010,18 +3002,6 @@ async function processMessage(from, userText) {
     if (esPrimerMensaje) crearSeguimiento(from, userText);
     await avisarConsulta(from, userText, instPrimer);
     return instPrimer;
-  }
-  // piden el catalogo de camaras Ezviz en PDF: se manda el archivo
-  if (pideCatalogoEzvizPdf(userText)) {
-    userStates.set(from, { state: "CONV", data: stateObj.data || {} });
-    if (esPrimerMensaje) crearSeguimiento(from, userText);
-    return {
-      msg: "¡Listo! Te envío ahora mismo el *catálogo de cámaras WiFi Ezviz* 📖 con todos los modelos.\n\nSi querés te paso el precio de algún modelo en particular 😊",
-      sendPDF: true,
-      pdfUrl: CATALOGO_EZVIZ_PDF,
-      pdfName: "Catalogo-Camaras-Ezviz-Systecam.pdf",
-      pdfCaption: "Catalogo de Camaras WiFi Ezviz - Systecam"
-    };
   }
   // publicidad de instalacion de camaras WiFi Ezviz
   if (esConsultaEzvizWifi(userText)) {
@@ -3320,7 +3300,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "catalogo-pdf-1";
+var BUILD_TAG = "diccionario-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

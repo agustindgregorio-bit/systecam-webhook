@@ -1142,7 +1142,7 @@ var PATRONES_TEMA = {
   audio: /audio|microfono|bidireccional|parlante|sonido/i,
   deteccion: /detecc|alarma|notificaci|movimiento|personas|sirena|humano|vehiculo/i,
   seguimiento: /motoriz|seguimiento|rotaci|puntos de interes|gira|barrido/i,
-  conexion: /wifi|inalambric|bateria|poe|cable|alimentaci/i,
+  conexion: /wifi|inalambric|bateria|poe|alimentaci/i,
   almacenamiento: /memoria|micro ?sd|almacenamiento|nube|\bsd\b/i,
   grabador: /nvr|dvr|grabador|canales/i,
   resolucion: /resolucion|megapix|mpx|\b2k\b|\b3k\b|\b4k\b|1080|full ?hd/i,
@@ -1203,6 +1203,16 @@ async function respuestaTecnica(from, userText, data) {
 
   var encabezado = "*" + p.descripcion + "*" + (p.modelo ? " (" + p.modelo + ")" : "");
   var msg;
+  if (tema === "conexion" && !lineas.length) {
+    var txtProd = normTxt((p.descripcion || "") + " " + (p.modelo || "") + " " + (p.caracteristicas || ""));
+    if (/poe|analog|coaxial|4en1|hibrid/.test(txtProd)) {
+      msg = encabezado + "\n\nEs un modelo *cableado* (va con cable, PoE o analógico), no es WiFi. Si buscás WiFi, la línea Ezviz funciona por WiFi y solo necesita un enchufe para la alimentación 😊\n\n¿Querés que te muestre las cámaras WiFi?";
+      d.ultimoProducto = p.descripcion;
+      d.ultimoPrecio = money(p.precio) || d.ultimoPrecio || "";
+      userStates.set(from, { state: "CONV", data: d });
+      return { msg: msg };
+    }
+  }
   if (lineas.length) {
     msg = encabezado + "\n\n" + lineas.map(function (l) { return "• " + l; }).join("\n");
     msg += "\n\n¿Querés que te pase el precio o te muestro otro modelo?";
@@ -3411,7 +3421,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ficha-tecnica-1";
+var BUILD_TAG = "ficha-tecnica-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

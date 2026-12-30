@@ -414,7 +414,9 @@ function normTxt(s) {
 var STOPWORDS = ["hola","buenas","buenos","buen","dia","tardes","noches","cesy","soy","quiero","quisiera","querria","queria","me","interesa","intereso","interesaria","el","la","los","las","lo","de","del","un","una","unos","unas","combo","combos","promo","promos","promocion","precio","precios","cuanto","cuanta","sale","salen","stock","hay","tenes","tiene","tienen","por","para","y","con","sin","info","informacion","saber","necesito","necesitaria","consulta","pregunta","favor","gracias","si","ok","dale","hola","esta","este","ese","esa","mi","tu","que","cual","como","viste","vi","publicaron","instagram","ig","redes"];
 
 function toks(s) {
-  var arr = normTxt(s).replace(/[^a-z0-9\s]/g, " ").split(/\s+/);
+  // "Color Vu" y "ColorVu" son la misma cosa: se unifican antes de tokenizar
+  var plano = normTxt(s).replace(/[^a-z0-9\s]/g, " ").replace(/\bcolor\s+vu\b/g, "colorvu").replace(/\bcolor-vu\b/g, "colorvu");
+  var arr = plano.split(/\s+/);
   var out = [];
   for (var i = 0; i < arr.length; i++) {
     var t = arr[i];
@@ -1786,7 +1788,9 @@ function expandirSinonimos(t) {
     "routers": "router",
     "cerraduras": "cerradura",
     "alarmas": "alarma",
-    "aritos": "aro led"
+    "aritos": "aro led",
+    "colorvu": "color vu",
+    "color vu": "colorvu"
   };
   n = n.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   var partes = n.split(/\s+/);
@@ -3456,7 +3460,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ficha-tecnica-5";
+var BUILD_TAG = "colorvu-match-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

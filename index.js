@@ -633,12 +633,19 @@ function modelosMencionadosExacto(pr, toksArr) {
   return false;
 }
 
+// tokens que son especificaciones, no modelos: no sirven para decir que el cliente
+// nombro un producto del combo (2mpx, 1080p, poe...)
+function esSpecToken(t) {
+  return /^(\d+(mpx|mp|k|p|ch|mm|gb|tb|w)|1080p|2k|3k|4k|5mp|poe|wifi|ip|sd|hd|full|domo|bullet|camara)$/.test(String(t || ""));
+}
+
 function scorePromo(pr, toksArr, rawNorm, productos) {
   var s = 0;
   var t = toks((pr.titulo || "") + " " + (pr.producto_1_descripcion || "") + " " + (pr.producto_2_descripcion || ""));
   var tjoin = t.join(" ");
   for (var i = 0; i < toksArr.length; i++) {
     var x = toksArr[i];
+    if (esSpecToken(x)) continue;
     if (t.indexOf(x) >= 0) s += 14;
     else if (x.length >= 4 && coincideModelo(tjoin, x)) s += 8;
   }
@@ -646,7 +653,7 @@ function scorePromo(pr, toksArr, rawNorm, productos) {
   function mentionedTipo(desc) {
     var pt = toks(desc || "");
     for (var j = 0; j < pt.length; j++) {
-      if (pt[j].length >= 4 && coincideModelo(flat, pt[j])) return true;
+      if (pt[j].length >= 4 && !esSpecToken(pt[j]) && coincideModelo(flat, pt[j])) return true;
     }
     return false;
   }
@@ -3460,7 +3467,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "colorvu-match-1";
+var BUILD_TAG = "colorvu-match-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

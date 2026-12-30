@@ -1201,6 +1201,110 @@ function productoEnContexto(userText, data, productos) {
   return null;
 }
 
+// respuestas del diccionario de frases (validadas por Agustin el 29/dic/2026)
+async function respuestaDiccionario(from, userText, data) {
+  var n = normTxt(userText || "");
+  if (!n) return null;
+  var d = data || {};
+  var plano = n.replace(/[^a-z0-9 ]/g, " ");
+  var tieneModelo = /(^| )[a-z]{1,3}[0-9][a-z0-9]*( |$)/.test(plano);
+
+  // "¿la camara incluye instalacion?"
+  if (/(incluye|incluida|incluido|viene con|trae|esta incluida)/.test(n) && /instalacion|instalar|colocacion|mano de obra/.test(n)) {
+    var mapaInst = await preciosInstalacion();
+    var precios = [];
+    [1, 2, 3, 4].forEach(function (k) {
+      if (mapaInst[k]) precios.push("*" + k + (k === 1 ? " cámara" : " cámaras") + "* " + money(mapaInst[k]));
+    });
+    var msgInc = "No, el precio publicado es del equipo 😊 La instalación se cotiza aparte según la cantidad de cámaras";
+    msgInc += precios.length ? ": " + precios.join(", ") + "." : ".";
+    d.ultimoProducto = "instalación y configuración (consulta de precio)";
+    return { msg: msgInc };
+  }
+
+  // envios a otras provincias
+  if (/(envio|envios|envias|envian|despachan|mandan|llega)/.test(n) && /(provincia|interior|cordoba|rosario|mendoza|todo el pais|otra ciudad|otro lado|salta|tucuman|neuquen)/.test(n)) {
+    d.ultimoProducto = "envíos a otras provincias";
+    return { msg: "Sí, enviamos a todo el país por Andreani o Correo Argentino 😊 El envío corre por cuenta del cliente." };
+  }
+
+  // pago mensual o abono
+  if (/(pagar|pago|abono|suscripcion|costo mensual|cuota mensual)/.test(n) && /(mensual|por mes|cada mes|abono|suscripcion|todos los meses)/.test(n)) {
+    d.ultimoProducto = "costos recurrentes (consulta general)";
+    return { msg: "No hay abono obligatorio 😊 La cámara graba en la memoria local y el almacenamiento en la nube, si lo querés, es opcional y tiene su costo aparte." };
+  }
+
+  // graba sin internet
+  if (/(sin internet|sin conexion|sin wifi|se corta internet|corte de internet|se va la luz|sin luz)/.test(n) && !/precio|cuanto|sale|vale/.test(n)) {
+    d.ultimoProducto = "grabación sin internet (consulta general)";
+    return { msg: "Sí, puede seguir grabando en la memoria aunque se corte internet 😊 Para verla desde el celular sí necesitás conexión." };
+  }
+
+  // necesito dvr o grabador
+  if (/(necesito|hace falta|requiere|preciso|va con)/.test(n) && /(dvr|nvr|grabador)/.test(n)) {
+    d.ultimoProducto = "requisitos de grabador (consulta general)";
+    return { msg: "Las cámaras WiFi Ezviz funcionan solas con la app y la memoria 😊 Las analógicas o PoE sí necesitan grabador." };
+  }
+
+  // cuantos dias graba
+  if (/(cuantos dias|cuanto tiempo graba|dias de grabacion|capacidad de grabacion|cuanto graba)/.test(n)) {
+    d.ultimoProducto = "días de grabación (consulta general)";
+    return { msg: "Depende de la memoria, de la resolución y de si graba continuo o solo cuando detecta movimiento 😊 Con el modelo te lo calculo." };
+  }
+
+  // me avisa si entra alguien
+  if (/(avisa|aviso|notifica|notificacion|alerta|alarma al celular)/.test(n) && /(entra|entran|movimiento|alguien|intruso|persona)/.test(n)) {
+    d.ultimoProducto = "detección y notificaciones (consulta general)";
+    return { msg: "Sí 😊 Todos los modelos se pueden configurar para que te llegue una notificación a la app cuando detectan movimiento." };
+  }
+
+  // no veo las camaras (soporte tecnico)
+  if (/(no veo|no se ve|no funciona|no anda|no enciende|no conecta|no graba|dejo de andar|falla)/.test(n) && /camara|camaras|equipo|grabador|dvr|nvr/.test(n)) {
+    d.cierrePendiente = true;
+    d.cierrePorFallback = true;
+    d.ultimaConsulta = userText;
+    d.ultimoProducto = "soporte técnico (consulta general)";
+    return { msg: "Contame la marca, el modelo y qué te pasa exactamente (no enciende, no se ve la imagen, no conecta) y te oriento 😊 Si preferís, te derivo con el área técnica.\n\n" + CIERRE_PREGUNTA };
+  }
+
+  // ya tengo camaras
+  if (/ya tengo camaras|tengo camaras instaladas|tengo un sistema de camaras|ya tengo un sistema/.test(n)) {
+    d.ultimoProducto = "ampliar sistema existente";
+    return { msg: "¿Querés sumar cámaras, mejorar las que ya tenés o resolver algún problema? 😊" };
+  }
+
+  // me voy de vacaciones
+  if (/vacaciones|me voy de viaje|nos vamos de viaje|viajo|viajamos|me voy unos dias/.test(n) && !/precio|cuanto|sale|vale/.test(n)) {
+    d.ultimoProducto = "protección durante vacaciones";
+    return { msg: "¡Te podemos ayudar a cuidar la casa y verla desde el celular mientras estás de viaje! 😊 ¿Tenés cámaras instaladas hoy?" };
+  }
+
+  if (tieneModelo) return null;
+
+  // cuantas camaras necesito / que camara me conviene
+  if (/(cuantas|cantidad de) camaras|que camara me conviene|cual me conviene|me conviene|me recomendas|que me recomendas|recomendame|asesorame|para mi casa|para una casa/.test(n)) {
+    d.cierrePendiente = true;
+    d.cierrePorFallback = true;
+    d.ultimaConsulta = userText;
+    d.ultimoProducto = "recomendación según necesidad";
+    return { msg: "Para asesorarte bien lo mejor es que hable con un técnico especializado, así no gasta de más ni en vano 😊\n\n" + CIERRE_PREGUNTA };
+  }
+
+  // quiero poner camaras
+  if (/^\s*(hola[!,.]?\s*)?(quiero|necesito|queria|quisiera|estoy buscando|busco|me gustaria)\b.*\b(poner|colocar|instalar|comprar)\b.*\bcamaras?\b/.test(n) && !/precio|cuanto|sale|vale|costo|modelo/.test(n)) {
+    d.ultimoProducto = "necesidad de cámaras (consulta inicial)";
+    return { msg: "¡Excelente! ¿Es para una casa, un comercio o una empresa? ¿Cuántos sectores te gustaría proteger?" };
+  }
+
+  // necesito una camara
+  if (/^\s*(hola[!,.]?\s*)?(quiero|necesito|queria|quisiera|estoy buscando|busco|me gustaria)\b.*\b(camara|camaras)\b/.test(n) && !/precio|cuanto|sale|vale|costo|modelo/.test(n)) {
+    d.ultimoProducto = "necesidad de cámara (consulta inicial)";
+    return { msg: "¿La necesitás para interior o exterior? Así te recomiendo el modelo adecuado 😊" };
+  }
+
+  return null;
+}
+
 async function respuestaTecnica(from, userText, data) {
   var tema = temaTecnico(userText);
   if (!tema) return null;
@@ -2110,6 +2214,14 @@ async function handleConversational(from, userText, data) {
   var textoBusqueda = expandirSinonimos(userText);
   var rawNorm = normTxt(textoBusqueda);
   var toksArr = toks(textoBusqueda);
+
+  // respuestas validadas del diccionario de frases
+  var respDicc = await respuestaDiccionario(from, userText, data);
+  if (respDicc) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return respDicc;
+  }
 
   // pregunta tecnica sobre el modelo que esta mirando (se responde con la ficha)
   var respTecnica = await respuestaTecnica(from, userText, data);
@@ -3467,7 +3579,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "colorvu-match-2";
+var BUILD_TAG = "diccionario-carga-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

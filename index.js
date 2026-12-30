@@ -560,7 +560,25 @@ function coincideModelo(s, t) {
   return false;
 }
 
-function scoreProduct(p, toksArr, rawNorm) {
+// los modelos de Hikvision empiezan con "DS-" (o iDS-/IDS-) y los de Ezviz con "CS-"
+function marcaPorPrefijo(texto) {
+  var t = String(texto || "").toLowerCase();
+  if (/(^|\s)i?ds-[a-z0-9]/.test(t)) return "hikvision";
+  if (/(^|\s)cs-[a-z0-9]/.test(t)) return "ezviz";
+  return "";
+}
+
+function productoEsDeMarca(p, marcaHint) {
+  if (!marcaHint) return true;
+  var mp = normTxt(p.marca || "");
+  var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "");
+  if (marcaHint === "hikvision") return /hikvision/.test(mp) || /^(i?ds)/.test(mod);
+  if (marcaHint === "ezviz") return /ezviz/.test(mp) || /^cs/.test(mod);
+  return true;
+}
+
+function scoreProduct(p, toksArr, rawNorm, marcaHint) {
+  if (!productoEsDeMarca(p, marcaHint)) return 0;
   var s = 0;
   var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]/g, "");
   if (mod.length >= 3 && rawNorm.replace(/[^a-z0-9]/g, "").indexOf(mod) >= 0) {
@@ -1182,6 +1200,7 @@ function productoEnContexto(userText, data, productos) {
     var p0b = productoPorDescripcion(productos, limpio);
     if (p0b) return p0b;
   }
+  var hint = marcaPorPrefijo(userText);
   var n = normTxt(userText || "");
   var SPECS = /^(\d+(mpx|mp|k|p|ch|mm|gb|tb|w)|1080p|2k|3k|4k|5mp|poe|wifi|ip|sd|nvr|dvr)$/;
   var toksModelo = n.replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (t) {
@@ -1191,6 +1210,7 @@ function productoEnContexto(userText, data, productos) {
   });
   for (var i = 0; i < (productos || []).length; i++) {
     var p = productos[i];
+    if (!productoEsDeMarca(p, hint)) continue;
     var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]+/g, "");
     var desc = normTxt(p.descripcion || "");
     if (!mod) continue;
@@ -2284,9 +2304,10 @@ async function handleConversational(from, userText, data) {
     if (ps > bestPromoScore) { bestPromoScore = ps; bestPromo = promos[i]; }
   }
 
+  var marcaHint = marcaPorPrefijo(userText);
   var scored = [];
   for (var j = 0; j < productos.length; j++) {
-    var sc = scoreProduct(productos[j], toksArr, rawNorm);
+    var sc = scoreProduct(productos[j], toksArr, rawNorm, marcaHint);
     if (sc > 0) scored.push({ p: productos[j], s: sc });
   }
   scored.sort(function (a, b) { return b.s - a.s; });
@@ -3581,7 +3602,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diccionario-carga-3";
+var BUILD_TAG = "prefijo-marca-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

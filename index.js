@@ -1174,9 +1174,15 @@ function productoEnContexto(userText, data, productos) {
     if (p0b) return p0b;
   }
   var n = normTxt(userText || "");
+  var toksModelo = n.replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (t) { return t.length >= 3 && /[0-9]/.test(t); });
   for (var i = 0; i < (productos || []).length; i++) {
-    var mod = normTxt(productos[i].modelo || "");
-    if (mod && mod.length >= 3 && n.indexOf(mod) >= 0) return productos[i];
+    var p = productos[i];
+    var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]+/g, "");
+    var desc = normTxt(p.descripcion || "");
+    if (!mod) continue;
+    for (var k = 0; k < toksModelo.length; k++) {
+      if (mod.indexOf(toksModelo[k]) >= 0 || desc.indexOf(toksModelo[k]) >= 0) return p;
+    }
   }
   return null;
 }
@@ -1203,6 +1209,28 @@ async function respuestaTecnica(from, userText, data) {
 
   var encabezado = "*" + p.descripcion + "*" + (p.modelo ? " (" + p.modelo + ")" : "");
   var msg;
+
+  if (tema === "noche_color") {
+    var conColor = [];
+    for (var ci = 0; ci < lineas.length; ci++) {
+      if (/color/i.test(lineas[ci])) conColor.push(lineas[ci]);
+    }
+    var featsNoche = String(p.caracteristicas || "").split("\n").map(function (x) { return x.trim(); }).filter(function (x) { return x && /noche|nocturn|infrarroj/i.test(x); });
+    if (conColor.length) {
+      msg = encabezado + "\n\nSí, tiene visión nocturna a color 😊\n\n" + conColor.slice(0, 2).map(function (l) { return "• " + l; }).join("\n");
+    } else if (featsNoche.length) {
+      msg = encabezado + "\n\nNo, este modelo no tiene visión a color de noche. Su ficha dice:\n\n" + featsNoche.slice(0, 2).map(function (l) { return "• " + l; }).join("\n");
+    } else {
+      msg = encabezado + "\n\nEn la ficha de este modelo no figura ese dato. Dejame confirmarlo con el equipo y te escriben enseguida 😊";
+      d.pidioDatoNoDisponible = true;
+    }
+    msg += "\n\n¿Querés que te muestre algún modelo con visión a color?";
+    d.ultimoProducto = p.descripcion;
+    d.ultimoPrecio = money(p.precio) || d.ultimoPrecio || "";
+    userStates.set(from, { state: "CONV", data: d });
+    return { msg: msg };
+  }
+
   if (tema === "conexion" && !lineas.length) {
     var txtProd = normTxt((p.descripcion || "") + " " + (p.modelo || "") + " " + (p.caracteristicas || ""));
     var lineaConexion = "";
@@ -3423,7 +3451,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ficha-tecnica-3";
+var BUILD_TAG = "ficha-tecnica-4";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

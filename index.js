@@ -2591,6 +2591,8 @@ function esSaludoCorto(t) {
 function esDespedida(t) {
   var n = normTxt(t).trim();
   if (!n) return false;
+  // "me voy de vacaciones" o "me voy de viaje" es una consulta, no una despedida
+  if (/vacaciones|viaje|viajar|viajo|viajamos/.test(n)) return false;
   var patrones = ["chau", "chao", "adios", "bye", "hasta luego", "hasta pronto", "hasta manana", "nos vemos", "me despido", "me voy", "hasta la proxima"];
   for (var i = 0; i < patrones.length; i++) {
     if (n.indexOf(patrones[i]) >= 0) return true;
@@ -3579,7 +3581,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diccionario-carga-2";
+var BUILD_TAG = "diccionario-carga-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

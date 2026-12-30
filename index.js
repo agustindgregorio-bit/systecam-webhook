@@ -2158,6 +2158,14 @@ async function handleConversational(from, userText, data) {
     return respInstalacion;
   }
 
+  // respuestas validadas del diccionario de frases (antes de las genericas)
+  var respDicc = await respuestaDiccionario(from, userText, data);
+  if (respDicc) {
+    data.noMatch = 0;
+    userStates.set(from, { state: "CONV", data: data });
+    return respDicc;
+  }
+
   // instalaciones de camaras y otros servicios (respuesta validada)
   if (esConsultaInstalacion(userText)) {
     data.noMatch = 0;
@@ -2214,14 +2222,6 @@ async function handleConversational(from, userText, data) {
   var textoBusqueda = expandirSinonimos(userText);
   var rawNorm = normTxt(textoBusqueda);
   var toksArr = toks(textoBusqueda);
-
-  // respuestas validadas del diccionario de frases
-  var respDicc = await respuestaDiccionario(from, userText, data);
-  if (respDicc) {
-    data.noMatch = 0;
-    userStates.set(from, { state: "CONV", data: data });
-    return respDicc;
-  }
 
   // pregunta tecnica sobre el modelo que esta mirando (se responde con la ficha)
   var respTecnica = await respuestaTecnica(from, userText, data);
@@ -3579,7 +3579,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "diccionario-carga-1";
+var BUILD_TAG = "diccionario-carga-2";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

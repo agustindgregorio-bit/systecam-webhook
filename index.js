@@ -1174,7 +1174,12 @@ function productoEnContexto(userText, data, productos) {
     if (p0b) return p0b;
   }
   var n = normTxt(userText || "");
-  var toksModelo = n.replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (t) { return t.length >= 3 && /[0-9]/.test(t); });
+  var SPECS = /^(\d+(mpx|mp|k|p|ch|mm|gb|tb|w)|1080p|2k|3k|4k|5mp|poe|wifi|ip|sd|nvr|dvr)$/;
+  var toksModelo = n.replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (t) {
+    if (t.length < 2 || t.length > 8) return false;
+    if (!/[a-z]/.test(t) || !/[0-9]/.test(t)) return false;
+    return !SPECS.test(t);
+  });
   for (var i = 0; i < (productos || []).length; i++) {
     var p = productos[i];
     var mod = normTxt(p.modelo || "").replace(/[^a-z0-9]+/g, "");
@@ -3451,7 +3456,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ficha-tecnica-4";
+var BUILD_TAG = "ficha-tecnica-5";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

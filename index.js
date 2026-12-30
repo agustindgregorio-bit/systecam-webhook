@@ -1135,6 +1135,87 @@ function stockLabel(p) {
   return "Sin stock por el momento";
 }
 
+// preguntas tecnicas: se contestan con la ficha (campo caracteristicas) del modelo en contexto
+var PATRONES_TEMA = {
+  noche_color: /color|colorvu/i,
+  noche: /noche|nocturn|infrarroj|colorvu|ir\b/i,
+  audio: /audio|microfono|bidireccional|parlante|sonido/i,
+  deteccion: /detecc|alarma|notificaci|movimiento|personas|sirena|humano|vehiculo/i,
+  seguimiento: /motoriz|seguimiento|rotaci|puntos de interes|gira|barrido/i,
+  conexion: /wifi|inalambric|bateria|poe|cable|alimentaci/i,
+  almacenamiento: /memoria|micro ?sd|almacenamiento|nube|\bsd\b/i,
+  grabador: /nvr|dvr|grabador|canales/i,
+  resolucion: /resolucion|megapix|mpx|\b2k\b|\b3k\b|\b4k\b|1080|full ?hd/i,
+  uso: /intemperie|exterior|interior|lluvia|ip6|polvo/i
+};
+
+function temaTecnico(t) {
+  var n = normTxt(t || "");
+  if (!n) return "";
+  if (/color[^.]{0,12}noche|noche[^.]{0,12}color|colorvu|color nocturn|vision nocturna a color/.test(n)) return "noche_color";
+  if (/noche|nocturn|oscur|infrarroj/.test(n)) return "noche";
+  if (/hablar|comunicar|doble via|parlante|audio|sonido|microfono/.test(n)) return "audio";
+  if (/avisa|alerta|notific|detect|movimiento|intrus|entra alguien/.test(n)) return "deteccion";
+  if (/sigue|seguimiento|persigue|gira|rota|motoriz/.test(n)) return "seguimiento";
+  if (/wifi|inalambric|sin cable|bateria|cableado/.test(n)) return "conexion";
+  if (/cuantos dias|memoria|almacenamiento|micro ?sd|nube/.test(n)) return "almacenamiento";
+  if (/dvr|nvr|grabador/.test(n)) return "grabador";
+  if (/resolucion|megapixel|mpx|full hd/.test(n)) return "resolucion";
+  return "";
+}
+
+function productoEnContexto(userText, data, productos) {
+  var d = data || {};
+  if (d.ultimoProducto) {
+    var p0 = productoPorDescripcion(productos, d.ultimoProducto);
+    if (p0) return p0;
+    var limpio = String(d.ultimoProducto).replace(/\s*\(.*\)\s*$/, "").trim();
+    var p0b = productoPorDescripcion(productos, limpio);
+    if (p0b) return p0b;
+  }
+  var n = normTxt(userText || "");
+  for (var i = 0; i < (productos || []).length; i++) {
+    var mod = normTxt(productos[i].modelo || "");
+    if (mod && mod.length >= 3 && n.indexOf(mod) >= 0) return productos[i];
+  }
+  return null;
+}
+
+async function respuestaTecnica(from, userText, data) {
+  var tema = temaTecnico(userText);
+  if (!tema) return null;
+  var catalog = await fetchCatalog();
+  if (!catalog) return null;
+  var filtrado = filtrarCatalogo(catalog);
+  var productos = filtrado.productos || [];
+  var p = productoEnContexto(userText, data, productos);
+  if (!p) return null;
+
+  var d = data || {};
+  var pat = PATRONES_TEMA[tema];
+  var feats = String(p.caracteristicas || "").split("\n");
+  var lineas = [];
+  for (var i = 0; i < feats.length; i++) {
+    var l = feats[i].trim();
+    if (l && pat.test(l) && lineas.indexOf(l) < 0) lineas.push(l);
+  }
+  lineas = lineas.slice(0, 4);
+
+  var encabezado = "*" + p.descripcion + "*" + (p.modelo ? " (" + p.modelo + ")" : "");
+  var msg;
+  if (lineas.length) {
+    msg = encabezado + "\n\n" + lineas.map(function (l) { return "• " + l; }).join("\n");
+    msg += "\n\n¿Querés que te pase el precio o te muestro otro modelo?";
+  } else {
+    msg = encabezado + "\n\nEn la ficha de este modelo no figura ese dato. Dejame confirmarlo con el equipo y te escriben enseguida 😊";
+    d.pidioDatoNoDisponible = true;
+  }
+  d.ultimoProducto = p.descripcion;
+  d.ultimoPrecio = money(p.precio) || d.ultimoPrecio || "";
+  userStates.set(from, { state: "CONV", data: d });
+  return { msg: msg };
+}
+
 function productReply(p) {
   var msg = "*" + p.descripcion + "*";
   if (p.modelo) msg += " (" + p.modelo + ")";
@@ -1973,6 +2054,13 @@ async function handleConversational(from, userText, data) {
   var textoBusqueda = expandirSinonimos(userText);
   var rawNorm = normTxt(textoBusqueda);
   var toksArr = toks(textoBusqueda);
+
+  // pregunta tecnica sobre el modelo que esta mirando (se responde con la ficha)
+  var respTecnica = await respuestaTecnica(from, userText, data);
+  if (respTecnica) {
+    data.noMatch = 0;
+    return respTecnica;
+  }
 
   // el cliente eligio una opcion por numero de la lista anterior
   var selNum = normTxt(userText).replace(/^(opcion|opcion n|numero|num|el|la|los|las)\s+/g, "").replace(/[^0-9]/g, "");
@@ -3323,7 +3411,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "aviso-todo-3";
+var BUILD_TAG = "ficha-tecnica-1";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {

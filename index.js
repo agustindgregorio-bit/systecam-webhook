@@ -1205,13 +1205,15 @@ async function respuestaTecnica(from, userText, data) {
   var msg;
   if (tema === "conexion" && !lineas.length) {
     var txtProd = normTxt((p.descripcion || "") + " " + (p.modelo || "") + " " + (p.caracteristicas || ""));
-    if (/poe|analog|coaxial|4en1|hibrid/.test(txtProd)) {
-      msg = encabezado + "\n\nEs un modelo *cableado* (va con cable, PoE o analógico), no es WiFi. Si buscás WiFi, la línea Ezviz funciona por WiFi y solo necesita un enchufe para la alimentación 😊\n\n¿Querés que te muestre las cámaras WiFi?";
-      d.ultimoProducto = p.descripcion;
-      d.ultimoPrecio = money(p.precio) || d.ultimoPrecio || "";
-      userStates.set(from, { state: "CONV", data: d });
-      return { msg: msg };
-    }
+    var lineaConexion = "";
+    if (/bateria/.test(txtProd)) lineaConexion = "Funciona por *WiFi y a batería*: no necesita cables, solo se recarga cada tanto 😊";
+    else if (/wifi|inalambric/.test(txtProd)) lineaConexion = "Funciona por *WiFi*: solo necesita un enchufe para la alimentación, no lleva cable de red 😊";
+    else lineaConexion = "Es un modelo *cableado* (va con cable, PoE o analógico), no es WiFi. Si buscás WiFi, la línea Ezviz funciona por WiFi y solo necesita un enchufe 😊";
+    msg = encabezado + "\n\n" + lineaConexion + "\n\n¿Querés que te pase el precio o te muestro otro modelo?";
+    d.ultimoProducto = p.descripcion;
+    d.ultimoPrecio = money(p.precio) || d.ultimoPrecio || "";
+    userStates.set(from, { state: "CONV", data: d });
+    return { msg: msg };
   }
   if (lineas.length) {
     msg = encabezado + "\n\n" + lineas.map(function (l) { return "• " + l; }).join("\n");
@@ -3421,7 +3423,7 @@ app.get("/webhook", function(req, res) {
   }
 });
 
-var BUILD_TAG = "ficha-tecnica-2";
+var BUILD_TAG = "ficha-tecnica-3";
 var mensajesEntrantes = [];
 
 app.get("/recent", function (req, res) {
